@@ -1,0 +1,3469 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>REI Insights — Dialoguri la Granița Economiei și a Culturii</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,300;1,9..40,400&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" integrity="sha384-hD6/rw4ppMLGNu3tX5cjIb+uRZ7UkRJ6BPkLpg4hAu/6onKUg4lLsHAs9EBPT82L" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" integrity="sha384-u6aeetuaXnQ38mYT8rp6sbXaQe3NL9t+IBXmnYxwkUI2Hw4bsp2Wvmx4yRQF1uAm" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" integrity="sha384-m08KidiNqLdpJqLq95G/LEi8Qvjl/xUYll3QILypMoQ65QorJ9Lvtp2RXYGBFj1y" crossorigin="anonymous"></script>
+<script type="text/babel">
+
+// tweaks-panel.jsx
+// Reusable Tweaks shell + form-control helpers.
+//
+// Owns the host protocol (listens for __activate_edit_mode / __deactivate_edit_mode,
+// posts __edit_mode_available / __edit_mode_set_keys / __edit_mode_dismissed) so
+// individual prototypes don't re-roll it. Ships a consistent set of controls so you
+// don't hand-draw <input type="range">, segmented radios, steppers, etc.
+//
+// Usage (in an HTML file that loads React + Babel):
+//
+//   const TWEAK_DEFAULTS = /*EDITMODE-BEGIN*/{
+//     "primaryColor": "#D97757",
+//     "fontSize": 16,
+//     "density": "regular",
+//     "dark": false
+//   }/*EDITMODE-END*/;
+//
+//   function App() {
+//     const [t, setTweak] = useTweaks(TWEAK_DEFAULTS);
+//     return (
+//       <div style={{ fontSize: t.fontSize, color: t.primaryColor }}>
+//         Hello
+//         <TweaksPanel>
+//           <TweakSection label="Typography" />
+//           <TweakSlider label="Font size" value={t.fontSize} min={10} max={32} unit="px"
+//                        onChange={(v) => setTweak('fontSize', v)} />
+//           <TweakRadio  label="Density" value={t.density}
+//                        options={['compact', 'regular', 'comfy']}
+//                        onChange={(v) => setTweak('density', v)} />
+//           <TweakSection label="Theme" />
+//           <TweakColor  label="Primary" value={t.primaryColor}
+//                        onChange={(v) => setTweak('primaryColor', v)} />
+//           <TweakToggle label="Dark mode" value={t.dark}
+//                        onChange={(v) => setTweak('dark', v)} />
+//         </TweaksPanel>
+//       </div>
+//     );
+//   }
+//
+// ─────────────────────────────────────────────────────────────────────────────
+
+const __TWEAKS_STYLE = `
+  .twk-panel{position:fixed;right:16px;bottom:16px;z-index:2147483646;width:280px;
+    max-height:calc(100vh - 32px);display:flex;flex-direction:column;
+    background:rgba(250,249,247,.78);color:#29261b;
+    -webkit-backdrop-filter:blur(24px) saturate(160%);backdrop-filter:blur(24px) saturate(160%);
+    border:.5px solid rgba(255,255,255,.6);border-radius:14px;
+    box-shadow:0 1px 0 rgba(255,255,255,.5) inset,0 12px 40px rgba(0,0,0,.18);
+    font:11.5px/1.4 ui-sans-serif,system-ui,-apple-system,sans-serif;overflow:hidden}
+  .twk-hd{display:flex;align-items:center;justify-content:space-between;
+    padding:10px 8px 10px 14px;cursor:move;user-select:none}
+  .twk-hd b{font-size:12px;font-weight:600;letter-spacing:.01em}
+  .twk-x{appearance:none;border:0;background:transparent;color:rgba(41,38,27,.55);
+    width:22px;height:22px;border-radius:6px;cursor:default;font-size:13px;line-height:1}
+  .twk-x:hover{background:rgba(0,0,0,.06);color:#29261b}
+  .twk-body{padding:2px 14px 14px;display:flex;flex-direction:column;gap:10px;
+    overflow-y:auto;overflow-x:hidden;min-height:0;
+    scrollbar-width:thin;scrollbar-color:rgba(0,0,0,.15) transparent}
+  .twk-body::-webkit-scrollbar{width:8px}
+  .twk-body::-webkit-scrollbar-track{background:transparent;margin:2px}
+  .twk-body::-webkit-scrollbar-thumb{background:rgba(0,0,0,.15);border-radius:4px;
+    border:2px solid transparent;background-clip:content-box}
+  .twk-body::-webkit-scrollbar-thumb:hover{background:rgba(0,0,0,.25);
+    border:2px solid transparent;background-clip:content-box}
+  .twk-row{display:flex;flex-direction:column;gap:5px}
+  .twk-row-h{flex-direction:row;align-items:center;justify-content:space-between;gap:10px}
+  .twk-lbl{display:flex;justify-content:space-between;align-items:baseline;
+    color:rgba(41,38,27,.72)}
+  .twk-lbl>span:first-child{font-weight:500}
+  .twk-val{color:rgba(41,38,27,.5);font-variant-numeric:tabular-nums}
+
+  .twk-sect{font-size:10px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;
+    color:rgba(41,38,27,.45);padding:10px 0 0}
+  .twk-sect:first-child{padding-top:0}
+
+  .twk-field{appearance:none;width:100%;height:26px;padding:0 8px;
+    border:.5px solid rgba(0,0,0,.1);border-radius:7px;
+    background:rgba(255,255,255,.6);color:inherit;font:inherit;outline:none}
+  .twk-field:focus{border-color:rgba(0,0,0,.25);background:rgba(255,255,255,.85)}
+  select.twk-field{padding-right:22px;
+    background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'><path fill='rgba(0,0,0,.5)' d='M0 0h10L5 6z'/></svg>");
+    background-repeat:no-repeat;background-position:right 8px center}
+
+  .twk-slider{appearance:none;-webkit-appearance:none;width:100%;height:4px;margin:6px 0;
+    border-radius:999px;background:rgba(0,0,0,.12);outline:none}
+  .twk-slider::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;
+    width:14px;height:14px;border-radius:50%;background:#fff;
+    border:.5px solid rgba(0,0,0,.12);box-shadow:0 1px 3px rgba(0,0,0,.2);cursor:default}
+  .twk-slider::-moz-range-thumb{width:14px;height:14px;border-radius:50%;
+    background:#fff;border:.5px solid rgba(0,0,0,.12);box-shadow:0 1px 3px rgba(0,0,0,.2);cursor:default}
+
+  .twk-seg{position:relative;display:flex;padding:2px;border-radius:8px;
+    background:rgba(0,0,0,.06);user-select:none}
+  .twk-seg-thumb{position:absolute;top:2px;bottom:2px;border-radius:6px;
+    background:rgba(255,255,255,.9);box-shadow:0 1px 2px rgba(0,0,0,.12);
+    transition:left .15s cubic-bezier(.3,.7,.4,1),width .15s}
+  .twk-seg.dragging .twk-seg-thumb{transition:none}
+  .twk-seg button{appearance:none;position:relative;z-index:1;flex:1;border:0;
+    background:transparent;color:inherit;font:inherit;font-weight:500;min-height:22px;
+    border-radius:6px;cursor:default;padding:4px 6px;line-height:1.2;
+    overflow-wrap:anywhere}
+
+  .twk-toggle{position:relative;width:32px;height:18px;border:0;border-radius:999px;
+    background:rgba(0,0,0,.15);transition:background .15s;cursor:default;padding:0}
+  .twk-toggle[data-on="1"]{background:#34c759}
+  .twk-toggle i{position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;
+    background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.25);transition:transform .15s}
+  .twk-toggle[data-on="1"] i{transform:translateX(14px)}
+
+  .twk-num{display:flex;align-items:center;height:26px;padding:0 0 0 8px;
+    border:.5px solid rgba(0,0,0,.1);border-radius:7px;background:rgba(255,255,255,.6)}
+  .twk-num-lbl{font-weight:500;color:rgba(41,38,27,.6);cursor:ew-resize;
+    user-select:none;padding-right:8px}
+  .twk-num input{flex:1;min-width:0;height:100%;border:0;background:transparent;
+    font:inherit;font-variant-numeric:tabular-nums;text-align:right;padding:0 8px 0 0;
+    outline:none;color:inherit;-moz-appearance:textfield}
+  .twk-num input::-webkit-inner-spin-button,.twk-num input::-webkit-outer-spin-button{
+    -webkit-appearance:none;margin:0}
+  .twk-num-unit{padding-right:8px;color:rgba(41,38,27,.45)}
+
+  .twk-btn{appearance:none;height:26px;padding:0 12px;border:0;border-radius:7px;
+    background:rgba(0,0,0,.78);color:#fff;font:inherit;font-weight:500;cursor:default}
+  .twk-btn:hover{background:rgba(0,0,0,.88)}
+  .twk-btn.secondary{background:rgba(0,0,0,.06);color:inherit}
+  .twk-btn.secondary:hover{background:rgba(0,0,0,.1)}
+
+  .twk-swatch{appearance:none;-webkit-appearance:none;width:56px;height:22px;
+    border:.5px solid rgba(0,0,0,.1);border-radius:6px;padding:0;cursor:default;
+    background:transparent;flex-shrink:0}
+  .twk-swatch::-webkit-color-swatch-wrapper{padding:0}
+  .twk-swatch::-webkit-color-swatch{border:0;border-radius:5.5px}
+  .twk-swatch::-moz-color-swatch{border:0;border-radius:5.5px}
+`;
+
+// ── useTweaks ───────────────────────────────────────────────────────────────
+// Single source of truth for tweak values. setTweak persists via the host
+// (__edit_mode_set_keys → host rewrites the EDITMODE block on disk).
+function useTweaks(defaults) {
+  const [values, setValues] = React.useState(defaults);
+  // Accepts either setTweak('key', value) or setTweak({ key: value, ... }) so a
+  // useState-style call doesn't write a "[object Object]" key into the persisted
+  // JSON block.
+  const setTweak = React.useCallback((keyOrEdits, val) => {
+    const edits = typeof keyOrEdits === 'object' && keyOrEdits !== null
+      ? keyOrEdits : { [keyOrEdits]: val };
+    setValues((prev) => ({ ...prev, ...edits }));
+    window.parent.postMessage({ type: '__edit_mode_set_keys', edits }, '*');
+  }, []);
+  return [values, setTweak];
+}
+
+// ── TweaksPanel ─────────────────────────────────────────────────────────────
+// Floating shell. Registers the protocol listener BEFORE announcing
+// availability — if the announce ran first, the host's activate could land
+// before our handler exists and the toolbar toggle would silently no-op.
+// The close button posts __edit_mode_dismissed so the host's toolbar toggle
+// flips off in lockstep; the host echoes __deactivate_edit_mode back which
+// is what actually hides the panel.
+function TweaksPanel({ title = 'Tweaks', children }) {
+  const [open, setOpen] = React.useState(false);
+  const dragRef = React.useRef(null);
+  const offsetRef = React.useRef({ x: 16, y: 16 });
+  const PAD = 16;
+
+  const clampToViewport = React.useCallback(() => {
+    const panel = dragRef.current;
+    if (!panel) return;
+    const w = panel.offsetWidth, h = panel.offsetHeight;
+    const maxRight = Math.max(PAD, window.innerWidth - w - PAD);
+    const maxBottom = Math.max(PAD, window.innerHeight - h - PAD);
+    offsetRef.current = {
+      x: Math.min(maxRight, Math.max(PAD, offsetRef.current.x)),
+      y: Math.min(maxBottom, Math.max(PAD, offsetRef.current.y)),
+    };
+    panel.style.right = offsetRef.current.x + 'px';
+    panel.style.bottom = offsetRef.current.y + 'px';
+  }, []);
+
+  React.useEffect(() => {
+    if (!open) return;
+    clampToViewport();
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', clampToViewport);
+      return () => window.removeEventListener('resize', clampToViewport);
+    }
+    const ro = new ResizeObserver(clampToViewport);
+    ro.observe(document.documentElement);
+    return () => ro.disconnect();
+  }, [open, clampToViewport]);
+
+  React.useEffect(() => {
+    const onMsg = (e) => {
+      const t = e?.data?.type;
+      if (t === '__activate_edit_mode') setOpen(true);
+      else if (t === '__deactivate_edit_mode') setOpen(false);
+    };
+    window.addEventListener('message', onMsg);
+    window.parent.postMessage({ type: '__edit_mode_available' }, '*');
+    return () => window.removeEventListener('message', onMsg);
+  }, []);
+
+  const dismiss = () => {
+    setOpen(false);
+    window.parent.postMessage({ type: '__edit_mode_dismissed' }, '*');
+  };
+
+  const onDragStart = (e) => {
+    const panel = dragRef.current;
+    if (!panel) return;
+    const r = panel.getBoundingClientRect();
+    const sx = e.clientX, sy = e.clientY;
+    const startRight = window.innerWidth - r.right;
+    const startBottom = window.innerHeight - r.bottom;
+    const move = (ev) => {
+      offsetRef.current = {
+        x: startRight - (ev.clientX - sx),
+        y: startBottom - (ev.clientY - sy),
+      };
+      clampToViewport();
+    };
+    const up = () => {
+      window.removeEventListener('mousemove', move);
+      window.removeEventListener('mouseup', up);
+    };
+    window.addEventListener('mousemove', move);
+    window.addEventListener('mouseup', up);
+  };
+
+  if (!open) return null;
+  return (
+    <>
+      <style>{__TWEAKS_STYLE}</style>
+      <div ref={dragRef} className="twk-panel" data-noncommentable=""
+           style={{ right: offsetRef.current.x, bottom: offsetRef.current.y }}>
+        <div className="twk-hd" onMouseDown={onDragStart}>
+          <b>{title}</b>
+          <button className="twk-x" aria-label="Close tweaks"
+                  onMouseDown={(e) => e.stopPropagation()}
+                  onClick={dismiss}>✕</button>
+        </div>
+        <div className="twk-body">{children}</div>
+      </div>
+    </>
+  );
+}
+
+// ── Layout helpers ──────────────────────────────────────────────────────────
+
+function TweakSection({ label, children }) {
+  return (
+    <>
+      <div className="twk-sect">{label}</div>
+      {children}
+    </>
+  );
+}
+
+function TweakRow({ label, value, children, inline = false }) {
+  return (
+    <div className={inline ? 'twk-row twk-row-h' : 'twk-row'}>
+      <div className="twk-lbl">
+        <span>{label}</span>
+        {value != null && <span className="twk-val">{value}</span>}
+      </div>
+      {children}
+    </div>
+  );
+}
+
+// ── Controls ────────────────────────────────────────────────────────────────
+
+function TweakSlider({ label, value, min = 0, max = 100, step = 1, unit = '', onChange }) {
+  return (
+    <TweakRow label={label} value={`${value}${unit}`}>
+      <input type="range" className="twk-slider" min={min} max={max} step={step}
+             value={value} onChange={(e) => onChange(Number(e.target.value))} />
+    </TweakRow>
+  );
+}
+
+function TweakToggle({ label, value, onChange }) {
+  return (
+    <div className="twk-row twk-row-h">
+      <div className="twk-lbl"><span>{label}</span></div>
+      <button type="button" className="twk-toggle" data-on={value ? '1' : '0'}
+              role="switch" aria-checked={!!value}
+              onClick={() => onChange(!value)}><i /></button>
+    </div>
+  );
+}
+
+function TweakRadio({ label, value, options, onChange }) {
+  const trackRef = React.useRef(null);
+  const [dragging, setDragging] = React.useState(false);
+  const opts = options.map((o) => (typeof o === 'object' ? o : { value: o, label: o }));
+  const idx = Math.max(0, opts.findIndex((o) => o.value === value));
+  const n = opts.length;
+
+  // The active value is read by pointer-move handlers attached for the lifetime
+  // of a drag — ref it so a stale closure doesn't fire onChange for every move.
+  const valueRef = React.useRef(value);
+  valueRef.current = value;
+
+  const segAt = (clientX) => {
+    const r = trackRef.current.getBoundingClientRect();
+    const inner = r.width - 4;
+    const i = Math.floor(((clientX - r.left - 2) / inner) * n);
+    return opts[Math.max(0, Math.min(n - 1, i))].value;
+  };
+
+  const onPointerDown = (e) => {
+    setDragging(true);
+    const v0 = segAt(e.clientX);
+    if (v0 !== valueRef.current) onChange(v0);
+    const move = (ev) => {
+      if (!trackRef.current) return;
+      const v = segAt(ev.clientX);
+      if (v !== valueRef.current) onChange(v);
+    };
+    const up = () => {
+      setDragging(false);
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  };
+
+  return (
+    <TweakRow label={label}>
+      <div ref={trackRef} role="radiogroup" onPointerDown={onPointerDown}
+           className={dragging ? 'twk-seg dragging' : 'twk-seg'}>
+        <div className="twk-seg-thumb"
+             style={{ left: `calc(2px + ${idx} * (100% - 4px) / ${n})`,
+                      width: `calc((100% - 4px) / ${n})` }} />
+        {opts.map((o) => (
+          <button key={o.value} type="button" role="radio" aria-checked={o.value === value}>
+            {o.label}
+          </button>
+        ))}
+      </div>
+    </TweakRow>
+  );
+}
+
+function TweakSelect({ label, value, options, onChange }) {
+  return (
+    <TweakRow label={label}>
+      <select className="twk-field" value={value} onChange={(e) => onChange(e.target.value)}>
+        {options.map((o) => {
+          const v = typeof o === 'object' ? o.value : o;
+          const l = typeof o === 'object' ? o.label : o;
+          return <option key={v} value={v}>{l}</option>;
+        })}
+      </select>
+    </TweakRow>
+  );
+}
+
+function TweakText({ label, value, placeholder, onChange }) {
+  return (
+    <TweakRow label={label}>
+      <input className="twk-field" type="text" value={value} placeholder={placeholder}
+             onChange={(e) => onChange(e.target.value)} />
+    </TweakRow>
+  );
+}
+
+function TweakNumber({ label, value, min, max, step = 1, unit = '', onChange }) {
+  const clamp = (n) => {
+    if (min != null && n < min) return min;
+    if (max != null && n > max) return max;
+    return n;
+  };
+  const startRef = React.useRef({ x: 0, val: 0 });
+  const onScrubStart = (e) => {
+    e.preventDefault();
+    startRef.current = { x: e.clientX, val: value };
+    const decimals = (String(step).split('.')[1] || '').length;
+    const move = (ev) => {
+      const dx = ev.clientX - startRef.current.x;
+      const raw = startRef.current.val + dx * step;
+      const snapped = Math.round(raw / step) * step;
+      onChange(clamp(Number(snapped.toFixed(decimals))));
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  };
+  return (
+    <div className="twk-num">
+      <span className="twk-num-lbl" onPointerDown={onScrubStart}>{label}</span>
+      <input type="number" value={value} min={min} max={max} step={step}
+             onChange={(e) => onChange(clamp(Number(e.target.value)))} />
+      {unit && <span className="twk-num-unit">{unit}</span>}
+    </div>
+  );
+}
+
+function TweakColor({ label, value, onChange }) {
+  return (
+    <div className="twk-row twk-row-h">
+      <div className="twk-lbl"><span>{label}</span></div>
+      <input type="color" className="twk-swatch" value={value}
+             onChange={(e) => onChange(e.target.value)} />
+    </div>
+  );
+}
+
+function TweakButton({ label, onClick, secondary = false }) {
+  return (
+    <button type="button" className={secondary ? 'twk-btn secondary' : 'twk-btn'}
+            onClick={onClick}>{label}</button>
+  );
+}
+
+Object.assign(window, {
+  useTweaks, TweaksPanel, TweakSection, TweakRow,
+  TweakSlider, TweakToggle, TweakRadio, TweakSelect,
+  TweakText, TweakNumber, TweakColor, TweakButton,
+});
+
+</script>
+<meta name="ext-resource-dependency" content="podcast-thumbnail.png" data-resource-id="podcastThumbnail" />
+<meta name="ext-resource-dependency" content="podcast-logo.png" data-resource-id="podcastLogo" />
+<template id="__bundler_thumbnail" data-bg-color="#0d0f14">
+  <svg viewBox="0 0 1200 800" xmlns="http://www.w3.org/2000/svg">
+    <rect width="1200" height="800" fill="#0d0f14"/>
+    <ellipse cx="900" cy="300" rx="400" ry="300" fill="#1a3a6e" opacity="0.3"/>
+    <text x="100" y="520" font-family="sans-serif" font-weight="900" font-size="380" fill="#141820" letter-spacing="-10">REI</text>
+    <rect x="0" y="0" width="1200" height="68" fill="#0a0c10" opacity="0.8"/>
+    <text x="40" y="42" font-family="monospace" font-size="16" fill="#4a90f5" font-weight="bold">REI INSIGHTS</text>
+    <text x="100" y="180" font-family="sans-serif" font-weight="900" font-size="72" fill="#ffffff" letter-spacing="4">REI</text>
+    <text x="240" y="180" font-family="sans-serif" font-weight="900" font-size="72" fill="#4a90f5" letter-spacing="4"> INSIGHTS</text>
+    <text x="104" y="230" font-family="monospace" font-size="18" fill="#4a90f5" letter-spacing="6">UNSCRIPTED. UNFILTERED. UNCUT.</text>
+    <rect x="100" y="260" width="80" height="3" fill="#4a90f5"/>
+    <rect x="0" y="760" width="1200" height="40" fill="#0a0c10"/>
+  </svg>
+</template>
+
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --blue: oklch(0.48 0.22 252);
+  --blue-bright: oklch(0.58 0.24 252);
+  --blue-deep: oklch(0.32 0.18 252);
+  --blue-glow: oklch(0.58 0.24 252 / 0.15);
+  --ink: oklch(0.08 0.01 252);
+  --ink-soft: oklch(0.14 0.015 252);
+  --ink-mid: oklch(0.22 0.015 252);
+  --grey: oklch(0.42 0.01 252);
+  --grey-light: oklch(0.68 0.008 252);
+  --cream: oklch(0.96 0.005 252);
+  --white: oklch(0.99 0.002 252);
+  --red: oklch(0.52 0.18 22);
+  --ff-display: 'Bebas Neue', sans-serif;
+  --ff-body: 'DM Sans', sans-serif;
+  --ff-mono: 'JetBrains Mono', monospace;
+}
+
+html { scroll-behavior: smooth; }
+
+body {
+  font-family: var(--ff-body);
+  background: var(--ink);
+  color: var(--cream);
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Noise overlay — applied via JS-injected canvas to avoid bundler issues */
+
+/* Scrollbar */
+::-webkit-scrollbar { width: 4px; }
+::-webkit-scrollbar-track { background: var(--ink); }
+::-webkit-scrollbar-thumb { background: var(--blue); border-radius: 2px; }
+
+/* Selection */
+::selection { background: var(--blue); color: var(--white); }
+
+/* Animations */
+@keyframes fadeUp {
+  from { opacity: 0; transform: translateY(32px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+@keyframes slideInLeft {
+  from { opacity: 0; transform: translateX(-40px); }
+  to   { opacity: 1; transform: translateX(0); }
+}
+@keyframes marquee {
+  from { transform: translateX(0); }
+  to   { transform: translateX(-50%); }
+}
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.4; }
+}
+@keyframes lineGrow {
+  from { scaleX: 0; }
+  to   { scaleX: 1; }
+}
+@keyframes scanline {
+  0% { transform: translateY(-100%); }
+  100% { transform: translateY(100vh); }
+}
+
+.reveal {
+  opacity: 0;
+  transform: translateY(28px);
+  transition: opacity 0.7s cubic-bezier(0.16,1,0.3,1), transform 0.7s cubic-bezier(0.16,1,0.3,1);
+}
+.reveal.visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+.reveal-delay-1 { transition-delay: 0.1s; }
+.reveal-delay-2 { transition-delay: 0.2s; }
+.reveal-delay-3 { transition-delay: 0.3s; }
+.reveal-delay-4 { transition-delay: 0.4s; }
+.reveal-delay-5 { transition-delay: 0.5s; }
+.reveal-delay-6 { transition-delay: 0.6s; }
+
+/* Nav */
+.nav {
+  position: fixed;
+  top: 0; left: 0; right: 0;
+  z-index: 1000;
+  padding: 0 40px;
+  height: 68px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  transition: background 0.4s, backdrop-filter 0.4s, border-color 0.4s;
+}
+.nav.scrolled {
+  background: oklch(0.08 0.01 252 / 0.92);
+  backdrop-filter: blur(20px);
+  border-bottom: 1px solid oklch(0.22 0.015 252 / 0.6);
+}
+.nav-logo {
+  font-family: var(--ff-display);
+  font-size: 22px;
+  letter-spacing: 0.08em;
+  color: var(--white);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-decoration: none;
+}
+.nav-logo-accent {
+  color: var(--blue-bright);
+}
+.nav-links {
+  display: flex;
+  align-items: center;
+  gap: 32px;
+  list-style: none;
+}
+.nav-links a {
+  font-family: var(--ff-mono);
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--grey-light);
+  text-decoration: none;
+  transition: color 0.2s;
+  cursor: pointer;
+}
+.nav-links a:hover,
+.nav-links a.active { color: var(--white); }
+.nav-cta {
+  font-family: var(--ff-mono);
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  background: var(--blue);
+  color: var(--white);
+  border: none;
+  padding: 10px 20px;
+  cursor: pointer;
+  transition: background 0.2s, transform 0.15s;
+}
+.nav-cta:hover {
+  background: var(--blue-bright);
+  transform: translateY(-1px);
+}
+.nav-mobile-toggle {
+  display: none;
+  flex-direction: column;
+  gap: 5px;
+  cursor: pointer;
+  padding: 4px;
+}
+.nav-mobile-toggle span {
+  display: block;
+  width: 24px;
+  height: 2px;
+  background: var(--cream);
+  transition: all 0.3s;
+}
+
+/* Tag/chip system */
+.tag {
+  font-family: var(--ff-mono);
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  padding: 4px 10px;
+  border: 1px solid currentColor;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.tag-blue { color: var(--blue-bright); border-color: var(--blue-bright); }
+.tag-cream { color: var(--cream); border-color: oklch(0.96 0.005 252 / 0.3); }
+.tag-red { color: var(--red); border-color: var(--red); }
+.tag-live {
+  color: var(--red);
+  border-color: var(--red);
+  animation: pulse 2s infinite;
+}
+.tag-dot::before {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+/* Buttons */
+.btn-primary {
+  font-family: var(--ff-mono);
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  background: var(--blue);
+  color: var(--white);
+  border: 2px solid var(--blue);
+  padding: 14px 32px;
+  cursor: pointer;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  transition: all 0.2s cubic-bezier(0.16,1,0.3,1);
+}
+.btn-primary:hover {
+  background: var(--blue-bright);
+  border-color: var(--blue-bright);
+  transform: translateY(-2px);
+}
+.btn-outline {
+  font-family: var(--ff-mono);
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  background: transparent;
+  color: var(--cream);
+  border: 2px solid oklch(0.96 0.005 252 / 0.3);
+  padding: 14px 32px;
+  cursor: pointer;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  transition: all 0.2s cubic-bezier(0.16,1,0.3,1);
+}
+.btn-outline:hover {
+  border-color: var(--cream);
+  transform: translateY(-2px);
+}
+
+/* Section utilities */
+.section-label {
+  font-family: var(--ff-mono);
+  font-size: 10px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--blue-bright);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 24px;
+}
+.section-label::before {
+  content: '';
+  display: block;
+  width: 32px;
+  height: 1px;
+  background: var(--blue-bright);
+}
+
+.display-xl {
+  font-family: var(--ff-display);
+  font-size: clamp(64px, 9vw, 140px);
+  line-height: 0.92;
+  letter-spacing: 0.01em;
+  color: var(--white);
+}
+.display-lg {
+  font-family: var(--ff-display);
+  font-size: clamp(40px, 6vw, 88px);
+  line-height: 0.95;
+  letter-spacing: 0.01em;
+}
+.display-md {
+  font-family: var(--ff-display);
+  font-size: clamp(28px, 4vw, 56px);
+  line-height: 1;
+  letter-spacing: 0.01em;
+}
+
+/* Dividers */
+.divider {
+  height: 1px;
+  background: linear-gradient(90deg, transparent, oklch(0.3 0.015 252), transparent);
+  margin: 0;
+}
+.divider-blue {
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--blue), transparent);
+}
+
+/* Card base */
+.card {
+  background: var(--ink-soft);
+  border: 1px solid oklch(0.22 0.015 252 / 0.6);
+  transition: border-color 0.3s, transform 0.3s cubic-bezier(0.16,1,0.3,1), box-shadow 0.3s;
+  cursor: pointer;
+}
+.card:hover {
+  border-color: var(--blue);
+  transform: translateY(-4px);
+  box-shadow: 0 16px 48px oklch(0.48 0.22 252 / 0.12);
+}
+
+/* Marquee */
+.marquee-wrap {
+  overflow: hidden;
+  border-top: 1px solid oklch(0.22 0.015 252 / 0.6);
+  border-bottom: 1px solid oklch(0.22 0.015 252 / 0.6);
+  padding: 16px 0;
+  background: var(--ink-soft);
+}
+.marquee-inner {
+  display: flex;
+  gap: 0;
+  animation: marquee 24s linear infinite;
+  width: max-content;
+}
+.marquee-item {
+  font-family: var(--ff-display);
+  font-size: 15px;
+  letter-spacing: 0.25em;
+  color: var(--grey);
+  padding: 0 40px;
+  white-space: nowrap;
+  text-transform: uppercase;
+}
+.marquee-item-blue {
+  color: var(--blue-bright);
+}
+
+/* Quote block */
+.quote-block {
+  border-left: 3px solid var(--blue);
+  padding: 24px 32px;
+  background: oklch(0.12 0.02 252 / 0.5);
+}
+.quote-block p {
+  font-family: var(--ff-body);
+  font-size: 20px;
+  font-style: italic;
+  line-height: 1.6;
+  color: var(--cream);
+  font-weight: 300;
+}
+.quote-block cite {
+  font-family: var(--ff-mono);
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  color: var(--blue-bright);
+  margin-top: 12px;
+  display: block;
+}
+
+/* Episode card */
+.ep-card {
+  background: var(--ink-soft);
+  border: 1px solid oklch(0.22 0.015 252 / 0.6);
+  overflow: hidden;
+  transition: border-color 0.3s, transform 0.3s cubic-bezier(0.16,1,0.3,1);
+  cursor: pointer;
+}
+.ep-card:hover {
+  border-color: var(--blue-bright);
+  transform: translateY(-3px);
+}
+.ep-card-thumb {
+  aspect-ratio: 16/9;
+  background: var(--ink-mid);
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.ep-card-thumb-inner {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.ep-card-play {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: oklch(0.48 0.22 252 / 0.8);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  transition: transform 0.2s, background 0.2s;
+}
+.ep-card:hover .ep-card-play {
+  transform: scale(1.1);
+  background: var(--blue-bright);
+}
+.ep-card-body { padding: 24px; }
+.ep-card-number {
+  font-family: var(--ff-mono);
+  font-size: 10px;
+  letter-spacing: 0.15em;
+  color: var(--blue-bright);
+  margin-bottom: 8px;
+}
+.ep-card-title {
+  font-family: var(--ff-display);
+  font-size: 22px;
+  line-height: 1.1;
+  color: var(--white);
+  margin-bottom: 8px;
+}
+.ep-card-guest {
+  font-family: var(--ff-mono);
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  color: var(--grey-light);
+  margin-bottom: 14px;
+}
+.ep-card-desc {
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--grey);
+  margin-bottom: 16px;
+}
+.ep-card-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* Placeholder image */
+.img-placeholder {
+  background: repeating-linear-gradient(
+    45deg,
+    oklch(0.16 0.015 252),
+    oklch(0.16 0.015 252) 8px,
+    oklch(0.12 0.01 252) 8px,
+    oklch(0.12 0.01 252) 16px
+  );
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: oklch(0.4 0.01 252);
+  font-family: var(--ff-mono);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-align: center;
+}
+
+/* Social icons */
+.social-link {
+  width: 44px;
+  height: 44px;
+  border: 1px solid oklch(0.3 0.015 252);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--grey-light);
+  font-size: 16px;
+  text-decoration: none;
+  transition: all 0.2s;
+  cursor: pointer;
+}
+.social-link:hover {
+  border-color: var(--blue-bright);
+  color: var(--blue-bright);
+  background: oklch(0.48 0.22 252 / 0.1);
+}
+
+/* Form */
+.form-input {
+  width: 100%;
+  background: oklch(0.12 0.015 252);
+  border: 1px solid oklch(0.25 0.015 252);
+  color: var(--cream);
+  font-family: var(--ff-body);
+  font-size: 15px;
+  padding: 14px 18px;
+  outline: none;
+  transition: border-color 0.2s;
+}
+.form-input:focus {
+  border-color: var(--blue);
+}
+.form-input::placeholder { color: var(--grey); }
+.form-label {
+  font-family: var(--ff-mono);
+  font-size: 10px;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: var(--grey-light);
+  margin-bottom: 8px;
+  display: block;
+}
+
+/* Mobile nav */
+.mobile-nav {
+  position: fixed;
+  inset: 0;
+  background: oklch(0.06 0.01 252 / 0.97);
+  backdrop-filter: blur(20px);
+  z-index: 999;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 32px;
+  transition: opacity 0.3s, visibility 0.3s;
+}
+.mobile-nav.hidden {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+.mobile-nav a {
+  font-family: var(--ff-display);
+  font-size: 42px;
+  letter-spacing: 0.04em;
+  color: var(--cream);
+  text-decoration: none;
+  cursor: pointer;
+  transition: color 0.2s;
+}
+.mobile-nav a:hover { color: var(--blue-bright); }
+
+/* Highlight text */
+.text-blue { color: var(--blue-bright); }
+.text-cream { color: var(--cream); }
+.text-grey { color: var(--grey); }
+.text-red { color: var(--red); }
+
+/* Horizontal rule blue */
+.hr-blue {
+  border: none;
+  border-top: 1px solid oklch(0.48 0.22 252 / 0.3);
+  margin: 40px 0;
+}
+
+/* Page container */
+.page { min-height: 100vh; }
+
+/* Footer */
+.footer {
+  background: oklch(0.06 0.01 252);
+  border-top: 1px solid oklch(0.18 0.015 252);
+  padding: 64px 40px 40px;
+}
+.footer-grid {
+  max-width: 1280px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr 1fr;
+  gap: 48px;
+  margin-bottom: 48px;
+}
+.footer-brand-name {
+  font-family: var(--ff-display);
+  font-size: 32px;
+  letter-spacing: 0.04em;
+  color: var(--white);
+  margin-bottom: 16px;
+}
+.footer-tagline {
+  font-family: var(--ff-mono);
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  color: var(--blue-bright);
+  margin-bottom: 16px;
+  text-transform: uppercase;
+}
+.footer-desc {
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--grey);
+  max-width: 280px;
+  margin-bottom: 24px;
+}
+.footer-col-title {
+  font-family: var(--ff-mono);
+  font-size: 10px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--grey-light);
+  margin-bottom: 20px;
+}
+.footer-links { list-style: none; display: flex; flex-direction: column; gap: 12px; }
+.footer-links a {
+  font-size: 14px;
+  color: var(--grey);
+  text-decoration: none;
+  cursor: pointer;
+  transition: color 0.2s;
+}
+.footer-links a:hover { color: var(--cream); }
+.footer-bottom {
+  max-width: 1280px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-top: 1px solid oklch(0.18 0.015 252);
+  padding-top: 24px;
+}
+.footer-copy {
+  font-family: var(--ff-mono);
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  color: var(--grey);
+}
+
+/* Scanline hero effect */
+.hero-scanline {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--blue-bright), transparent);
+  opacity: 0.3;
+  animation: scanline 4s linear infinite;
+  pointer-events: none;
+}
+
+/* Team card */
+.team-card {
+  background: var(--ink-soft);
+  border: 1px solid oklch(0.22 0.015 252 / 0.5);
+  overflow: hidden;
+  transition: border-color 0.3s, transform 0.3s;
+}
+.team-card:hover {
+  border-color: var(--blue);
+  transform: translateY(-3px);
+}
+.team-avatar {
+  aspect-ratio: 1;
+  background: var(--ink-mid);
+  position: relative;
+  overflow: hidden;
+}
+
+/* Number stat */
+.stat-number {
+  font-family: var(--ff-display);
+  font-size: clamp(48px, 7vw, 96px);
+  color: var(--blue-bright);
+  line-height: 1;
+}
+.stat-label {
+  font-family: var(--ff-mono);
+  font-size: 11px;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: var(--grey-light);
+  margin-top: 8px;
+}
+
+/* Category filter buttons */
+.filter-btn {
+  font-family: var(--ff-mono);
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  background: transparent;
+  border: 1px solid oklch(0.25 0.015 252);
+  color: var(--grey-light);
+  padding: 8px 16px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+.filter-btn:hover,
+.filter-btn.active {
+  background: var(--blue);
+  border-color: var(--blue);
+  color: var(--white);
+}
+
+/* Manifesto section */
+.manifesto-line {
+  font-family: var(--ff-display);
+  font-size: clamp(24px, 3.5vw, 48px);
+  line-height: 1.05;
+  color: var(--white);
+  border-bottom: 1px solid oklch(0.22 0.015 252 / 0.4);
+  padding: 20px 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  transition: background 0.3s;
+  cursor: default;
+}
+.manifesto-line:hover {
+  background: oklch(0.12 0.02 252 / 0.4);
+  padding-left: 16px;
+  padding-right: 16px;
+}
+
+/* ─── RESPONSIVE FOUNDATIONS ─────────────────────────────────────── */
+html, body { max-width: 100vw; }
+img, svg, video, iframe { max-width: 100%; }
+button, a, [role="button"] { -webkit-tap-highlight-color: transparent; }
+
+/* Default desktop sizing for the home hero floating logo wrapper */
+.home-hero-logo { width: 380px; height: 380px; }
+
+/* Responsive helpers — used alongside inline styles. Desktop layout
+   stays in the inline style; the media queries below collapse columns
+   and tighten paddings on smaller screens. */
+
+/* Tablet ≤ 900 — collapse multi-column inline grids */
+@media (max-width: 900px) {
+  .r-split-2col,
+  .r-split-asym,
+  .r-split-asym-rev,
+  .r-grid-2col {
+    grid-template-columns: 1fr !important;
+    gap: 32px !important;
+  }
+  .r-grid-4 { grid-template-columns: repeat(2, 1fr) !important; gap: 32px !important; }
+  .r-grid-5 { grid-template-columns: repeat(2, 1fr) !important; }
+  .r-grid-3 { grid-template-columns: 1fr !important; gap: 16px !important; }
+}
+
+/* Phones ≤ 768 */
+@media (max-width: 768px) {
+  /* Nav */
+  .nav { padding: 0 16px; height: 60px; }
+  .nav-links, .nav-cta { display: none; }
+  .nav-mobile-toggle { display: flex; }
+  .nav-logo { font-size: 18px; gap: 8px; }
+  .nav-logo img { height: 32px !important; width: 32px !important; }
+
+  /* Pages set inline paddingTop: 68 — match the smaller mobile nav */
+  .page { padding-top: 60px !important; }
+
+  /* Mobile menu */
+  .mobile-nav { gap: 22px; padding: 88px 24px 40px; justify-content: flex-start; align-items: flex-start; }
+  .mobile-nav a { font-size: 30px; letter-spacing: 0.03em; }
+
+  /* Section paddings */
+  .r-section { padding: 56px 20px !important; }
+  .r-section-lg { padding: 64px 20px !important; }
+  .r-section-tight { padding: 48px 20px !important; }
+  .r-pad-lg { padding: 28px !important; }
+  .r-pad-xl { padding: 32px 24px !important; }
+
+  /* Display headings — never overflow at 320px */
+  .display-xl { font-size: clamp(38px, 11vw, 64px); line-height: 0.95; }
+  .display-lg { font-size: clamp(30px, 9vw, 56px); line-height: 1; }
+  .display-md { font-size: clamp(24px, 7vw, 40px); line-height: 1.05; }
+
+  /* Buttons → 44px tap target */
+  .btn-primary, .btn-outline { padding: 13px 22px; min-height: 44px; }
+  .filter-btn { padding: 10px 14px; min-height: 38px; }
+
+  /* Footer */
+  .footer { padding: 40px 20px 28px; }
+  .footer-grid { grid-template-columns: 1fr 1fr; gap: 28px; margin-bottom: 32px; }
+  .footer-brand-name { font-size: 24px; }
+  .footer-bottom { flex-direction: column; align-items: flex-start; gap: 10px; padding-top: 20px; text-align: left; }
+  .footer-copy { font-size: 9px; line-height: 1.6; }
+
+  /* Cards */
+  .ep-card-body { padding: 20px; }
+  .ep-card-title { font-size: 20px; }
+
+  /* Quote */
+  .quote-block { padding: 18px 22px; }
+  .quote-block p { font-size: 16px; line-height: 1.55; }
+
+  /* Manifesto */
+  .manifesto-line { padding: 16px 0; gap: 10px; font-size: clamp(20px, 6.5vw, 36px); }
+  .manifesto-line:hover { padding-left: 8px; padding-right: 8px; }
+
+  /* Marquee */
+  .marquee-item { padding: 0 22px; font-size: 12px; letter-spacing: 0.18em; }
+
+  .stat-number { font-size: clamp(40px, 13vw, 72px); }
+
+  /* Page banner */
+  .page-banner { height: 170px !important; }
+  .page-banner-text { left: 20px !important; right: 20px !important; bottom: 18px !important; }
+
+  /* Home hero */
+  .home-hero { padding: 0 20px 56px !important; min-height: 88vh !important; }
+  .home-hero-logo { width: 220px !important; height: 220px !important; right: -10% !important; top: 18% !important; transform: translateY(0) !important; opacity: 0.55 !important; }
+  .home-hero-vertical-label { display: none !important; }
+  .home-hero-glow { width: 90vw !important; height: 90vw !important; }
+  .home-hero-meta { flex-direction: column !important; align-items: flex-start !important; gap: 24px !important; margin-top: 32px !important; }
+  .home-hero-meta-tags { align-items: flex-start !important; }
+  .home-hero-meta-tags > div { justify-content: flex-start !important; }
+  .home-hero-cta { flex-direction: column !important; align-items: stretch !important; gap: 12px !important; }
+  .home-hero-cta > .btn-primary,
+  .home-hero-cta > .btn-outline { justify-content: center !important; width: 100% !important; }
+  .home-scroll-indicator { display: none !important; }
+
+  .featured-watermark { font-size: 64px !important; }
+
+  /* Episode hero number watermark */
+  .ep-num-watermark { font-size: 44px !important; }
+
+  /* Transcript */
+  .transcript-row { grid-template-columns: 1fr !important; gap: 6px !important; }
+  .transcript-speaker { border-right: none !important; padding-right: 0 !important; padding-bottom: 4px !important; }
+  .transcript-body { padding: 24px 20px !important; max-height: 520px !important; }
+  .transcript-header { padding: 16px 20px !important; }
+
+  /* Article + Blog hero titles */
+  .blog-feature-title { font-size: clamp(28px, 8vw, 40px) !important; line-height: 1.05 !important; }
+  .blog-feature-cover { padding: 36px 24px !important; min-height: 220px !important; }
+  .blog-feature-body { padding: 28px 24px !important; }
+
+  /* Embed area */
+  .embed-stack { display: flex !important; flex-direction: column !important; }
+
+  /* Horizontal stretches */
+  .stretch-cta { width: 100% !important; }
+  .stretch-cta .btn-primary { width: 100% !important; justify-content: center !important; }
+
+  /* Team join CTA */
+  .team-join { padding: 28px !important; gap: 20px !important; }
+}
+
+/* Small phones ≤ 480 */
+@media (max-width: 480px) {
+  .footer-grid { grid-template-columns: 1fr; gap: 24px; }
+  .display-xl { font-size: clamp(34px, 12vw, 52px); }
+  .display-lg { font-size: clamp(26px, 11vw, 44px); }
+  .display-md { font-size: clamp(22px, 8vw, 34px); }
+  .r-section { padding: 44px 16px !important; }
+  .r-section-lg { padding: 52px 16px !important; }
+  .r-section-tight { padding: 40px 16px !important; }
+  .r-pad-lg { padding: 22px !important; }
+  .r-pad-xl { padding: 24px 18px !important; }
+  .nav { padding: 0 14px; }
+  .home-hero { padding: 0 16px 48px !important; }
+  .home-hero-logo { width: 180px !important; height: 180px !important; opacity: 0.4 !important; right: -16% !important; }
+  .marquee-item { padding: 0 18px; }
+  .filter-btn { padding: 8px 12px; font-size: 9px; }
+  .quote-block { padding: 16px 18px; }
+  .quote-block p { font-size: 15px; }
+  .ep-card-body { padding: 18px; }
+  .blog-feature-title { font-size: clamp(24px, 8.5vw, 34px) !important; }
+  .blog-feature-cover { padding: 28px 20px !important; min-height: 180px !important; }
+  .blog-feature-body { padding: 24px 20px !important; }
+  .featured-watermark { font-size: 52px !important; }
+  .ep-num-watermark { font-size: 36px !important; bottom: 16px !important; left: 16px !important; }
+}
+
+/* Page transition */
+.page-transition {
+  animation: fadeIn 0.4s ease;
+}
+</style>
+</head>
+<body>
+<script type="text/babel">
+
+
+
+
+const { useState, useEffect, useRef, useCallback } = React;
+
+// ─── UTILITIES ──────────────────────────────────────────────────────────────
+
+function useScrollReveal() {
+  const ref = useRef(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const obs = new IntersectionObserver(
+      ([entry]) => {if (entry.isIntersecting) {el.classList.add('visible');obs.disconnect();}},
+      { threshold: 0.1 }
+    );
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, []);
+  return ref;
+}
+
+function useScrolled() {
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    const fn = () => setScrolled(window.scrollY > 40);
+    window.addEventListener('scroll', fn, { passive: true });
+    return () => window.removeEventListener('scroll', fn);
+  }, []);
+  return scrolled;
+}
+
+function RevealBlock({ children, delay = 0, className = '' }) {
+  const ref = useRef(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const obs = new IntersectionObserver(
+      ([entry]) => {if (entry.isIntersecting) {el.classList.add('visible');obs.disconnect();}},
+      { threshold: 0.08 }
+    );
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, []);
+  return (
+    <div ref={ref} className={`reveal ${className}`} style={{ transitionDelay: `${delay}s` }}>
+      {children}
+    </div>);
+
+}
+
+// ─── DATA ────────────────────────────────────────────────────────────────────
+
+const EPISODES = [
+{
+  id: 1,
+  number: '001',
+  title: 'Erasmus, Așteptări și Realități',
+  guest: 'George Tudose',
+  role: 'Lector universitar, REI',
+  tags: ['Erasmus', 'Mobilitate', 'Cultură'],
+  status: 'soon', // 'available' | 'soon' | 'planned'
+  description: 'Dincolo de bursă și fotografii la apus — ce înseamnă, de fapt, Erasmus pentru formarea unui economist global. Birocrație, șoc cultural, revelații profesionale.',
+  themes: ['Adaptabilitate culturală', 'Birocrație academică', 'Piața muncii internațională', 'Post-Erasmus Depression'],
+  quote: 'Birocrația e primul tău curs de Managementul Riscului. Dacă supraviețuiești dosarului, poți gestiona orice contract internațional.',
+  duration: '~55 min',
+  intro: true,
+  transcript: [
+  { speaker: 'Moderator', text: 'Salutare tuturor! Suntem la podcastul REI Insights — locul unde transformăm teoria economică în povești de viață. Astăzi îl avem alături de noi pe George Tudose, lector universitar la Facultatea de Relații Economice Internaționale. George, lumea te vede pe holurile facultății, la seminare sau cursuri — dar cine este omul din spatele catedrei?' },
+  { speaker: 'George Tudose', text: 'Mulțumesc pentru invitație. E o întrebare bună, pentru că de obicei când intri la curs există o anumită dinamică formală. Dincolo de asta, sunt un om care a ajuns la REI dintr-o fascinație reală pentru relațiile internaționale — nu dintr-un plan strategic, ci dintr-o curiozitate despre cum funcționează lumea dincolo de granițe.' },
+  { speaker: 'Moderator', text: 'Hai să vorbim despre Erasmus. Dacă cauți pe Google, Erasmus e un program de mobilitate. Dacă întrebi un student, e "cea mai tare experiență". Pentru tine, ce înseamnă Erasmus în trei cuvinte?' },
+  { speaker: 'George Tudose', text: 'Adaptare, revelație, responsabilitate. Și subliniez ultimul cuvânt — pentru că Erasmus nu e o vacanță plătită de UE. E un test de stres controlat pentru viitoarea ta carieră internațională. Pleci cu o imagine despre cum va fi, și realitatea e aproape întotdeauna diferită — uneori mai bună, uneori mai complicată.' },
+  { speaker: 'Moderator', text: 'Vorbește-ne despre birocrație — elefantul din cameră pentru orice student care vrea să plece. Learning Agreement, echivalări, dosare...' },
+  { speaker: 'George Tudose', text: 'Da, e o realitate. Dar îi spun mereu studenților: birocrația Erasmus e primul tău curs de Managementul Riscului. Dacă supraviețuiești dosarului de candidatură, dacă gestionezi negocierea Learning Agreement-ului între ce vrei tu, ce oferă universitatea gazdă și ce cere București-ul — poți gestiona orice contract internațional mai târziu. E o abilitate deghizată în frustrare administrativă.' },
+  { speaker: 'Moderator', text: 'Există mitul că în Erasmus mergi doar pentru petreceri. Cât de real e acest mit și cât ajută programul cu adevărat în CV?' },
+  { speaker: 'George Tudose', text: 'Mitul există pentru că există și oameni care aleg să-l trăiască așa. Dar angajatorii care înțeleg ce înseamnă Erasmus văd altceva: văd un candidat care a funcționat singur într-un sistem necunoscut, care a lucrat în echipe multiculturale, care s-a adaptat academic la un sistem diferit. Asta e un diferențiator real pe piața muncii.' },
+  { speaker: 'Moderator', text: 'Hai să vorbim despre bani. Bursa Erasmus e suficientă?' },
+  { speaker: 'George Tudose', text: 'Depinde de destinație. În Europa de Est, poți trăi decent. În Europa de Vest — Olanda, Suedia, Elveția dacă e posibil — bursa acoperă poate 60-70% din cheltuieli. Sfatul meu: bugetează pentru primele două săptămâni separat, pentru că atunci vin cheltuielile mari — chirie în avans, transport, echipament de bază. Studenții care nu fac asta ajung în dificultate rapid.' },
+  { speaker: 'Moderator', text: 'Ultima întrebare: Post-Erasmus Depression — e real?' },
+  { speaker: 'George Tudose', text: 'E complet real și complet nevorbit. Revenirea acasă după 6 luni în care ai trăit ca un cetățean global, cu prieteni din 15 țări, cu o independență totală — poate fi dezorientantă. Brusc ești din nou în contextul familiar, dar tu nu mai ești același om. Sfatul meu: nu ignora perioada de readaptare. Vorbește despre ea. Și folosește-o să înțelegi cât de mult ai crescut.' }]
+
+},
+{
+  id: 2,
+  number: '002',
+  title: 'Soft Skills Lab — Ce Nu Îți Spune Nicio Materie',
+  guest: 'Ana-Maria Marinoiu',
+  role: 'Lector universitar, REI',
+  tags: ['Piața muncii', 'Soft Skills', 'AI'],
+  status: 'planned',
+  description: 'Dacă ChatGPT poate scrie raportul, ce mai rămâne uman în jobul de economist? Critical thinking, inteligență emoțională și ce caută, de fapt, angajatorii.',
+  themes: ['Soft vs. hard skills', 'AI și piața muncii', 'Limbaj non-verbal', 'Interviu de angajare'],
+  quote: 'Hard skills îți aduc primul interviu. Soft skills îți construiesc cariera.',
+  duration: '~50 min'
+},
+{
+  id: 3,
+  number: '003',
+  title: 'Micro-Mesaje, Macro-Impact — Piețe Dictate de Rețele Sociale',
+  guest: 'Cernat-Gruici Bogdan',
+  role: 'Conferențiar universitar, REI',
+  tags: ['Piețe financiare', 'Social Media', 'Algoritmi'],
+  status: 'planned',
+  description: 'Un emoji cu o rachetă poate schimba capitalizarea unei firme cu miliarde. Analiză fundamentală versus sentimentul de pe X — cine câștigă în 2026?',
+  themes: ['High-Frequency Trading', 'FOMO financiar', 'Influenceri financiari', 'Reglementare digitală'],
+  quote: 'Algoritmii citesc postări mai repede decât putem clipi. Întrebarea e: mai suntem investitori sau devenim spectatori?',
+  duration: '~60 min'
+},
+{
+  id: 4,
+  number: '004',
+  title: 'Negocieri Celebre — Lecții din Culise',
+  guest: 'Belu Mihaela Gabriela / Dieaconescu (Țarțavulea) Ramona Iulia',
+  role: 'Cadre didactice, REI',
+  tags: ['Negociere', 'Diplomație', 'Strategie'],
+  status: 'planned',
+  description: 'Marile acorduri care au schimbat lumea, analizate prin lentila economistului. De la Bretton Woods la negocierile comerciale ale erei digitale.',
+  themes: ['Tehnici de negociere', 'Diplomație economică', 'Studii de caz istorice'],
+  duration: '~55 min'
+},
+{
+  id: 5,
+  number: '005',
+  title: 'Logistica Internațională în Context Geopolitic',
+  guest: 'Belu Mihaela Gabriela',
+  role: 'Cadru didactic, REI',
+  tags: ['Geopolitică', 'Logistică', 'Lanțuri de aprovizionare'],
+  status: 'planned',
+  description: 'Când conflictele redefinesc rutele comerciale. Cum se adaptează logistica globală la o lume tot mai fragmentată politic.',
+  themes: ['Supply chain disruption', 'Geopolitică economică', 'Diversificarea rutelor'],
+  duration: '~50 min'
+},
+{
+  id: 6,
+  number: '006',
+  title: 'Comunismul Românesc și Insuficiențele Cortinei de Fier',
+  guest: 'Vladimir Topan',
+  role: 'Conferențiar universitar, REI',
+  tags: ['Ideologii', 'Istorie', 'Economie politică'],
+  status: 'planned',
+  description: 'Ce ne spune istoria recentă despre limitele sistemelor închise? O perspectivă neconvențională asupra trecutului care explică prezentul.',
+  themes: ['Economie centralizată', 'Tranziție post-comunistă', 'Libertate economică'],
+  duration: '~65 min'
+},
+{
+  id: 7,
+  number: '007',
+  title: 'Fascism și Socialism — Opuse sau Apropiate?',
+  guest: 'Jora Octavian Dragomir',
+  role: 'Cadru didactic, REI',
+  tags: ['Ideologii', 'Politică', 'Filozofie economică'],
+  status: 'planned',
+  description: 'O dezbatere care deranjează confortul intelectual. Dincolo de etichetele politice, spre structura profundă a ideologiilor colectiviste.',
+  themes: ['Comparație ideologică', 'Autoritarism economic', 'Libertate individuală'],
+  duration: '~60 min'
+},
+{
+  id: 8,
+  number: '008',
+  title: 'Calea către o Etică Universală într-o Lume Multiculturală',
+  guest: 'Cernat-Gruici Bogdan',
+  role: 'Cadru didactic, REI',
+  tags: ['Etică', 'Multiculturalism', 'Filozofie'],
+  status: 'planned',
+  description: 'Există valori universal acceptabile dincolo de granițele culturale? O explorare la intersecția filozofiei morale, economiei globale și relațiilor internaționale.',
+  themes: ['Etică aplicată', 'Relativism cultural', 'Drept internațional'],
+  duration: '~55 min'
+}];
+
+
+const TEAM = [
+{ name: 'Buga Daria-Andreea-Valentina', role: 'Producție & Coordonare' },
+{ name: 'Burtea Ioana-Bianca', role: 'Regie & Montaj & Crearea Site-ului' },
+{ name: 'Gabor Vlăduț', role: 'Tehnic Audio-Video' },
+{ name: 'Ipate Delia-Andreea', role: 'Social Media & Distribuție' },
+{ name: 'Leonte George', role: 'Cercetare & Conținut' },
+{ name: 'Melnic Arina', role: 'Comunicare & PR' },
+{ name: 'Mihai Sara', role: 'Design & Brand' },
+{ name: 'Niculae Ioana-Alexandra', role: 'Relații Invitați' },
+{ name: 'Nistor Miruna-Ionela', role: 'Producție' },
+{ name: 'Oprișor-Domnar Ana-Maria', role: 'Scenariu & Redacție' },
+{ name: 'Voicu Bogdan-Alexandru', role: 'Tehnic & Distribuție' }];
+
+
+const THEMES_TEASER = [
+{ tag: 'Erasmus', color: 'var(--blue-bright)' },
+{ tag: 'Piața muncii', color: 'var(--cream)' },
+{ tag: 'Geopolitică', color: 'var(--blue-bright)' },
+{ tag: 'Negociere', color: 'var(--cream)' },
+{ tag: 'Ideologii', color: 'var(--red)' },
+{ tag: 'Etică', color: 'var(--blue-bright)' },
+{ tag: 'Piețe financiare', color: 'var(--cream)' },
+{ tag: 'AI și societate', color: 'var(--blue-bright)' },
+{ tag: 'Diplomație', color: 'var(--cream)' },
+{ tag: 'Soft Skills', color: 'var(--blue-bright)' }];
+
+
+// ─── COMPONENTS ─────────────────────────────────────────────────────────────
+
+function Tag({ label, variant = 'blue', dot = false }) {
+  return (
+    <span className={`tag tag-${variant} ${dot ? 'tag-dot' : ''}`}>{label}</span>);
+
+}
+
+function PlaceholderImage({ label, width = '100%', height = '100%', style = {} }) {
+  return (
+    <div className="img-placeholder" style={{ width, height, minHeight: 180, ...style }}>
+      <svg width="32" height="32" viewBox="0 0 32 32" fill="none">
+        <rect x="2" y="6" width="28" height="20" rx="1" stroke="currentColor" strokeWidth="1.5" fill="none" />
+        <circle cx="11" cy="13" r="3" stroke="currentColor" strokeWidth="1.5" fill="none" />
+        <path d="M2 22 L10 16 L16 20 L22 14 L30 22" stroke="currentColor" strokeWidth="1.5" fill="none" />
+      </svg>
+      <span style={{ padding: '0 16px', textAlign: 'center', lineHeight: 1.5 }}>{label}</span>
+    </div>);
+
+}
+
+function SocialLinks({ size = 44 }) {
+  const socials = [
+  { label: 'YT', icon: '▶', href: '#' },
+  { label: 'IG', icon: '◈', href: '#' },
+  { label: 'TK', icon: '♪', href: '#' },
+  { label: 'LI', icon: '⊞', href: '#' },
+  { label: 'SP', icon: '◎', href: '#' }];
+
+  return (
+    <div style={{ display: 'flex', gap: 8 }}>
+      {socials.map((s) =>
+      <a key={s.label} href={s.href} className="social-link"
+      style={{ width: size, height: size }}
+      title={s.label} aria-label={s.label}>
+          <span style={{ fontFamily: 'var(--ff-mono)', fontSize: 12 }}>{s.label}</span>
+        </a>
+      )}
+    </div>);
+
+}
+
+function PageBanner({ title, subtitle }) {
+  return (
+    <div className="page-banner" style={{
+      position: 'relative',
+      width: '100%',
+      height: 220,
+      overflow: 'hidden',
+      background: 'var(--ink)'
+    }}>
+      {/* Thumbnail image */}
+      <div style={{
+        position: 'absolute',
+        inset: 0,
+        backgroundImage: `url("${window.__resources && window.__resources.podcastThumbnail || 'podcast-thumbnail.png'}")`,
+        backgroundSize: 'contain',
+        backgroundPosition: 'center top',
+        backgroundRepeat: 'no-repeat'
+      }}></div>
+      {/* Dark overlay */}
+      <div style={{
+        position: 'absolute',
+        inset: 0,
+        background: 'linear-gradient(to bottom, oklch(0.06 0.01 252 / 0.3) 0%, oklch(0.06 0.01 252 / 0.6) 60%, oklch(0.06 0.01 252 / 0.98) 100%)'
+      }}></div>
+      {/* Page title overlay */}
+      {title &&
+      <div className="page-banner-text" style={{
+        position: 'absolute',
+        bottom: 24,
+        left: 40,
+        right: 40,
+        zIndex: 1
+      }}>
+          <div style={{
+          fontFamily: 'var(--ff-mono)',
+          fontSize: 10,
+          letterSpacing: '0.2em',
+          color: 'var(--blue-bright)',
+          textTransform: 'uppercase',
+          marginBottom: 4
+        }}>{subtitle}</div>
+          <div style={{
+          fontFamily: 'var(--ff-display)',
+          fontSize: 'clamp(28px, 4vw, 48px)',
+          color: 'var(--white)',
+          lineHeight: 1,
+          letterSpacing: '0.02em'
+        }}>{title}</div>
+        </div>
+      }
+    </div>);
+
+}
+
+function Marquee() {
+  const items = ['REI Insights', '·', 'Dialoguri la Granița Economiei', '·', 'UNSCRIPTED. UNFILTERED. UNCUT', '·', 'Facultatea de REI', '·', 'Profesori. Studenți. Idei care contează.', '·'];
+  const doubled = [...items, ...items];
+  return (
+    <div className="marquee-wrap">
+      <div className="marquee-inner">
+        {doubled.map((item, i) =>
+        <span key={i} className={`marquee-item ${item === '·' ? 'marquee-item-blue' : ''}`}>
+            {item}
+          </span>
+        )}
+      </div>
+    </div>);
+
+}
+
+function Footer({ navigate }) {
+  return (
+    <footer className="footer">
+      <div className="footer-grid">
+        <div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 16 }}>
+            <img src={window.__resources && window.__resources.podcastLogo || 'podcast-logo.png'} alt="Podcast REI" style={{ width: 52, height: 52, objectFit: 'contain', borderRadius: '50%' }} />
+            <div className="footer-brand-name" style={{ marginBottom: 0 }}>REI<span style={{ color: 'var(--blue-bright)' }}> INSIGHTS</span></div>
+          </div>
+          <div className="footer-tagline">Unscripted. Unfiltered. Uncut.</div>
+          <p className="footer-desc">
+            Podcastul Facultății de Relații Economice Internaționale — unde teoria întâlnește realitatea, iar profesorii devin mentori publici.
+          </p>
+          <SocialLinks />
+        </div>
+        <div>
+          <div className="footer-col-title">Navigare</div>
+          <ul className="footer-links">
+            {[['Acasă', 'home'], ['Despre', 'about'], ['Episoade', 'episodes'], ['Blog', 'blog'], ['Echipă', 'team'], ['Contact', 'contact']].map(([l, p]) =>
+            <li key={p}><a onClick={() => navigate(p)}>{l}</a></li>
+            )}
+          </ul>
+        </div>
+        <div>
+          <div className="footer-col-title">Teme</div>
+          <ul className="footer-links">
+            {['Erasmus', 'Piața muncii', 'Geopolitică', 'Ideologii', 'Piețe financiare', 'Etică', 'Soft Skills'].map((t) =>
+            <li key={t}><a onClick={() => navigate('episodes')}>{t}</a></li>
+            )}
+          </ul>
+        </div>
+        <div>
+          <div className="footer-col-title">Contact</div>
+          <ul className="footer-links">
+            <li><a onClick={() => navigate('contact')}>Propune un invitat</a></li>
+            <li><a onClick={() => navigate('contact')}>Colaborări</a></li>
+            <li><a onClick={() => navigate('contact')}>Echipa de producție</a></li>
+            <li><a href="https://rei.ase.ro" target="_blank">Facultatea REI</a></li>
+          </ul>
+        </div>
+      </div>
+      <div className="footer-bottom">
+        <span className="footer-copy">© 2026 REI Insights — Podcast REI Team · ASE București</span>
+        <span className="footer-copy" style={{ color: 'var(--blue-bright)' }}>FACULTATEA DE RELAȚII ECONOMICE INTERNAȚIONALE</span>
+      </div>
+    </footer>);
+
+}
+
+function Nav({ currentPage, navigate }) {
+  const scrolled = useScrolled();
+  const [mobileOpen, setMobileOpen] = useState(false);
+
+  const links = [
+  ['Acasă', 'home'],
+  ['Despre', 'about'],
+  ['Episoade', 'episodes'],
+  ['Blog', 'blog'],
+  ['Echipă', 'team'],
+  ['Contact', 'contact']];
+
+
+  const go = (page) => {
+    navigate(page);
+    setMobileOpen(false);
+    window.scrollTo(0, 0);
+  };
+
+  return (
+    <>
+      <nav className={`nav ${scrolled ? 'scrolled' : ''}`}>
+        <a className="nav-logo" onClick={() => go('home')}>
+          <img src={window.__resources && window.__resources.podcastLogo || 'podcast-logo.png'} alt="Podcast REI Logo" style={{ height: 40, width: 40, objectFit: 'contain', borderRadius: '50%' }} />
+          <span style={{ color: 'var(--blue-bright)' }}>REI</span>
+          <span style={{ fontFamily: 'var(--ff-mono)', fontSize: 11, color: 'oklch(0.5 0.01 252)', letterSpacing: '0.05em' }}>INSIGHTS</span>
+        </a>
+        <ul className="nav-links">
+          {links.map(([label, page]) =>
+          <li key={page}>
+              <a className={currentPage === page ? 'active' : ''} onClick={() => go(page)}>{label}</a>
+            </li>
+          )}
+        </ul>
+        <button className="nav-cta" onClick={() => go('episodes')}>Ascultă acum →</button>
+        <div className="nav-mobile-toggle" onClick={() => setMobileOpen(!mobileOpen)}>
+          <span style={{ transform: mobileOpen ? 'rotate(45deg) translate(5px, 5px)' : '' }}></span>
+          <span style={{ opacity: mobileOpen ? 0 : 1 }}></span>
+          <span style={{ transform: mobileOpen ? 'rotate(-45deg) translate(5px, -5px)' : '' }}></span>
+        </div>
+      </nav>
+
+      <div className={`mobile-nav ${mobileOpen ? '' : 'hidden'}`}>
+        {links.map(([label, page]) =>
+        <a key={page} onClick={() => go(page)}>{label}</a>
+        )}
+      </div>
+    </>);
+
+}
+
+// ─── HOME PAGE ───────────────────────────────────────────────────────────────
+
+function HomePage({ navigate }) {
+  const heroRef = useRef(null);
+  const [heroVisible, setHeroVisible] = useState(false);
+
+  useEffect(() => {
+    setHeroVisible(true);
+  }, []);
+
+  const firstEp = EPISODES[0];
+
+  return (
+    <div className="page page-transition">
+      {/* HERO */}
+      <section className="home-hero" style={{
+        minHeight: '100vh',
+        background: `oklch(0.06 0.01 252)`,
+        position: 'relative',
+        overflow: 'hidden',
+        display: 'flex',
+        flexDirection: 'column',
+        justifyContent: 'flex-end',
+        padding: '0 40px 80px'
+      }}>
+        {/* Thumbnail hero image */}
+        <div style={{
+          position: 'absolute',
+          inset: 0,
+          backgroundImage: `url("${window.__resources && window.__resources.podcastThumbnail || 'podcast-thumbnail.png'}")`,
+          backgroundSize: 'contain',
+          backgroundPosition: 'center top',
+          backgroundRepeat: 'no-repeat'
+        }}></div>
+        {/* Dark overlay so text is readable */}
+        <div style={{
+          position: 'absolute',
+          inset: 0,
+          background: 'linear-gradient(to bottom, oklch(0.06 0.01 252 / 0.3) 0%, oklch(0.06 0.01 252 / 0.6) 60%, oklch(0.06 0.01 252 / 0.97) 100%)',
+          pointerEvents: 'none'
+        }}></div>
+
+        {/* Blue accent glow */}
+        <div className="home-hero-glow" style={{
+          position: 'absolute',
+          top: '10%',
+          right: '-5%',
+          width: '50vw',
+          height: '50vw',
+          borderRadius: '50%',
+          background: 'radial-gradient(circle, oklch(0.48 0.22 252 / 0.08) 0%, transparent 70%)',
+          pointerEvents: 'none'
+        }}></div>
+
+        {/* Vertical text accent */}
+        <div className="home-hero-vertical-label" style={{
+          position: 'absolute',
+          right: 40,
+          top: '50%',
+          transform: 'translateY(-50%) rotate(90deg)',
+          transformOrigin: 'center',
+          fontFamily: 'var(--ff-mono)',
+          fontSize: 10,
+          letterSpacing: '0.3em',
+          color: 'oklch(0.3 0.015 252)',
+          textTransform: 'uppercase',
+          whiteSpace: 'nowrap'
+        }}>
+          PODCAST · FACULTATEA DE REI · ASE BUCUREȘTI · 2026
+        </div>
+
+        {/* Logo — center right of hero */}
+        <div className="home-hero-logo" style={{
+          position: 'absolute',
+          right: '10%',
+          top: '50%',
+          transform: 'translateY(-20%)',
+          zIndex: 2,
+          opacity: heroVisible ? 1 : 0,
+          transition: 'opacity 0.8s 0.5s'
+        }}>
+          <img
+            src={window.__resources && window.__resources.podcastLogo || 'podcast-logo.png'}
+            alt="Podcast REI"
+            style={{
+              width: '100%',
+              height: '100%',
+              objectFit: 'contain',
+              borderRadius: 0,
+              filter: 'drop-shadow(0 0 28px oklch(0.48 0.22 252 / 0.45))'
+            }} />
+
+        </div>
+
+
+
+        {/* Hero content */}
+        <div style={{ maxWidth: 1280, margin: '0 auto', width: '100%', position: 'relative', zIndex: 1 }}>
+          <div style={{
+            opacity: heroVisible ? 1 : 0,
+            transform: heroVisible ? 'translateY(0)' : 'translateY(20px)',
+            transition: 'all 0.8s cubic-bezier(0.16,1,0.3,1)'
+          }}>
+            <div className="section-label" style={{ marginBottom: 32 }}>
+              Lansare 2026 · Episod Pilot
+            </div>
+          </div>
+
+          <div style={{
+            opacity: heroVisible ? 1 : 0,
+            transform: heroVisible ? 'translateY(0)' : 'translateY(30px)',
+            transition: 'all 1s cubic-bezier(0.16,1,0.3,1) 0.15s'
+          }}>
+            <h1 className="display-xl" style={{ maxWidth: 900, marginBottom: 8 }}>
+              DIALOGURI<br />
+              <span style={{ color: 'var(--blue-bright)' }}>LA GRANIȚA</span><br />
+              ECONOMIEI
+            </h1>
+          </div>
+
+          <div className="home-hero-meta" style={{
+            opacity: heroVisible ? 1 : 0,
+            transform: heroVisible ? 'translateX(0)' : 'translateX(-30px)',
+            transition: 'all 0.9s cubic-bezier(0.16,1,0.3,1) 0.4s',
+            display: 'flex',
+            alignItems: 'flex-end',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: 32,
+            marginTop: 48
+          }}>
+            <div>
+              <p style={{
+                fontFamily: 'var(--ff-mono)',
+                fontSize: 12,
+                letterSpacing: '0.2em',
+                color: 'var(--grey-light)',
+                textTransform: 'uppercase',
+                marginBottom: 24,
+                maxWidth: 480,
+                lineHeight: 1.8
+              }}>
+                Profesori. Studenți. Idei care contează.<br />
+                <span style={{ color: 'var(--blue-bright)' }}>Unscripted. Unfiltered. Uncut.</span>
+              </p>
+              <div className="home-hero-cta" style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
+                <button className="btn-primary" onClick={() => navigate('episodes')}>
+                  Primul episod →
+                </button>
+                <button className="btn-outline" onClick={() => navigate('about')}>
+                  Despre podcast
+                </button>
+              </div>
+            </div>
+            <div className="home-hero-meta-tags" style={{
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 12,
+              alignItems: 'flex-end'
+            }}>
+              <Tag label="Lansare săptămâna aceasta" variant="live" dot={true} />
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                {['Erasmus', 'AI', 'Piețe', 'Negociere'].map((t) =>
+                <Tag key={t} label={t} variant="cream" />
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Scroll indicator */}
+        <div className="home-scroll-indicator" style={{
+          position: 'absolute',
+          bottom: 32,
+          left: '50%',
+          transform: 'translateX(-50%)',
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          gap: 8,
+          opacity: heroVisible ? 0.6 : 0,
+          transition: 'opacity 0.5s 1.5s'
+        }}>
+          <div style={{
+            fontFamily: 'var(--ff-mono)',
+            fontSize: 9,
+            letterSpacing: '0.2em',
+            color: 'var(--grey)',
+            textTransform: 'uppercase'
+          }}>Scroll</div>
+          <div style={{
+            width: 1,
+            height: 40,
+            background: 'linear-gradient(to bottom, var(--blue-bright), transparent)'
+          }}></div>
+        </div>
+      </section>
+
+      {/* MARQUEE */}
+      <Marquee />
+
+      {/* FEATURED EPISODE — COMING THIS WEEK */}
+      <section className="r-section" style={{ padding: '96px 40px', background: 'var(--ink)' }}>
+        <div style={{ maxWidth: 1280, margin: '0 auto' }}>
+          <RevealBlock>
+            <div className="section-label">Primul episod · Această săptămână</div>
+          </RevealBlock>
+
+          <div className="r-split-2col" style={{
+            display: 'grid',
+            gridTemplateColumns: '1fr 1fr',
+            gap: 0,
+            border: '1px solid oklch(0.22 0.015 252 / 0.6)',
+            overflow: 'hidden'
+          }}>
+            {/* Visual side */}
+            <RevealBlock delay={0.1}>
+              <div style={{ position: 'relative', height: '100%', minHeight: 400 }}>
+                <PlaceholderImage label="Cover episod 001 — George Tudose" height="100%" style={{ minHeight: 400 }} />
+                <div style={{
+                  position: 'absolute',
+                  inset: 0,
+                  background: 'linear-gradient(135deg, oklch(0.48 0.22 252 / 0.3) 0%, transparent 60%)',
+                  pointerEvents: 'none'
+                }}></div>
+                <div style={{
+                  position: 'absolute',
+                  top: 24,
+                  left: 24
+                }}>
+                  <Tag label="Curând" variant="live" dot={true} />
+                </div>
+                <div className="featured-watermark" style={{
+                  position: 'absolute',
+                  bottom: 24,
+                  left: 24,
+                  fontFamily: 'var(--ff-display)',
+                  fontSize: 88,
+                  lineHeight: 1,
+                  color: 'oklch(0.48 0.22 252 / 0.25)',
+                  userSelect: 'none'
+                }}>
+                  001
+                </div>
+              </div>
+            </RevealBlock>
+
+            {/* Content side */}
+            <RevealBlock delay={0.2}>
+              <div className="r-pad-xl" style={{ padding: '48px', background: 'var(--ink-soft)', height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
+                <div>
+                  <div style={{ display: 'flex', gap: 8, marginBottom: 24, flexWrap: 'wrap' }}>
+                    {firstEp.tags.map((t) => <Tag key={t} label={t} variant="blue" />)}
+                  </div>
+                  <h2 className="display-md" style={{ color: 'var(--white)', marginBottom: 16 }}>
+                    {firstEp.title}
+                  </h2>
+                  <div style={{
+                    fontFamily: 'var(--ff-mono)',
+                    fontSize: 12,
+                    letterSpacing: '0.12em',
+                    color: 'var(--blue-bright)',
+                    marginBottom: 24,
+                    textTransform: 'uppercase'
+                  }}>
+                    Invitat: {firstEp.guest} · {firstEp.role}
+                  </div>
+                  <p style={{ fontSize: 16, lineHeight: 1.75, color: 'var(--grey-light)', marginBottom: 32 }}>
+                    {firstEp.description}
+                    <br /><br />
+                    <span style={{ color: 'var(--grey)' }}>
+                      Episodul pilot include și o introducere extinsă în viziunea podcastului — ce conversații urmează, de ce contează și ce tipuri de întrebări vor structura fiecare episod.
+                    </span>
+                  </p>
+                  <div className="quote-block" style={{ marginBottom: 32 }}>
+                    <p>"{firstEp.quote}"</p>
+                    <cite>— George Tudose</cite>
+                  </div>
+                </div>
+                <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
+                  <button className="btn-primary" onClick={() => navigate('episode', firstEp)}>
+                    Vezi episodul →
+                  </button>
+                  <span style={{ fontFamily: 'var(--ff-mono)', fontSize: 10, color: 'var(--grey)', letterSpacing: '0.12em' }}>
+                    {firstEp.duration} · Video Podcast
+                  </span>
+                </div>
+              </div>
+            </RevealBlock>
+          </div>
+        </div>
+      </section>
+
+      {/* MANIFESTO / POSITIONING BLOCK */}
+      <section className="r-section" style={{ padding: '96px 40px', background: 'var(--ink-soft)' }}>
+        <div style={{ maxWidth: 1280, margin: '0 auto' }}>
+          <div className="r-split-asym" style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: 64, alignItems: 'start' }}>
+            <RevealBlock>
+              <div className="section-label">Ce este REI Insights</div>
+              <h2 className="display-md" style={{ color: 'var(--white)', marginTop: 8, marginBottom: 32 }}>
+                Nu un podcast.<br />
+                <span style={{ color: 'var(--blue-bright)' }}>O conversație</span><br />
+                cu mize reale.
+              </h2>
+              <SocialLinks />
+            </RevealBlock>
+            <RevealBlock delay={0.2}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 0 }}>
+                {[
+                { label: 'Academia, umanizată', text: 'Profesorii nu sunt doar figuri de la catedră. Sunt experți cu traiectorii fascinante, opinii tăioase și povești pe care nicio programă analitică nu le cuprinde.' },
+                { label: 'Studenții, pregătiți', text: 'Orientare în carieră, perspective reale asupra pieței muncii, și răspunsuri la întrebările pe care nu știi cui să le pui.' },
+                { label: 'Temele care contează acum', text: 'De la Erasmus la piețele dictate de algoritmi, de la soft skills la geopolitică economică — conversații relevante pentru lumea în care vom lucra.' },
+                { label: 'Un proiect de comunicare cu substanță', text: 'Video podcast, bilunnar, distribuit pe toate platformele. Format structurat, editorial curattat, produs de studenți care înțeleg că a comunica bine este o competență profesională.' }].
+                map((item, i) =>
+                <div key={i} className="manifesto-line">
+                    <div>
+                      <div style={{ fontFamily: 'var(--ff-mono)', fontSize: 10, letterSpacing: '0.15em', color: 'var(--blue-bright)', marginBottom: 6, textTransform: 'uppercase' }}>
+                        {String(i + 1).padStart(2, '0')}
+                      </div>
+                      <div>{item.label}</div>
+                      <div style={{ fontFamily: 'var(--ff-body)', fontSize: 14, fontWeight: 400, color: 'var(--grey)', marginTop: 8, lineHeight: 1.6, letterSpacing: 0 }}>{item.text}</div>
+                    </div>
+                    <span style={{ fontSize: 20, color: 'var(--blue-bright)', opacity: 0.4 }}>→</span>
+                  </div>
+                )}
+              </div>
+            </RevealBlock>
+          </div>
+        </div>
+      </section>
+
+      {/* PLANNED EPISODES TEASER GRID */}
+      <section className="r-section" style={{ padding: '96px 40px', background: 'var(--ink)' }}>
+        <div style={{ maxWidth: 1280, margin: '0 auto' }}>
+          <RevealBlock>
+            <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', marginBottom: 48, flexWrap: 'wrap', gap: 24 }}>
+              <div>
+                <div className="section-label">Conversații planificate</div>
+                <h2 className="display-lg" style={{ color: 'var(--white)' }}>
+                  CE URMEAZĂ
+                </h2>
+              </div>
+              <button className="btn-outline" onClick={() => navigate('episodes')}>
+                Toate episoadele →
+              </button>
+            </div>
+          </RevealBlock>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 1, border: '1px solid oklch(0.22 0.015 252 / 0.4)' }}>
+            {EPISODES.slice(1, 7).map((ep, i) =>
+            <RevealBlock key={ep.id} delay={i * 0.07}>
+                <div
+                className="ep-card"
+                onClick={() => navigate('episode', ep)}
+                style={{ height: '100%', border: 'none', borderRight: i % 2 === 0 ? '1px solid oklch(0.22 0.015 252 / 0.4)' : 'none', borderBottom: '1px solid oklch(0.22 0.015 252 / 0.4)' }}>
+                
+                  <div className="ep-card-body" style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+                      <span className="ep-card-number">EP. {ep.number}</span>
+                      <Tag label="Planificat" variant="cream" />
+                    </div>
+                    <div className="ep-card-title">{ep.title}</div>
+                    <div className="ep-card-guest">Invitat: {ep.guest}</div>
+                    <div className="ep-card-desc" style={{ flex: 1 }}>{ep.description}</div>
+                    <div className="ep-card-tags">
+                      {ep.tags.map((t) => <Tag key={t} label={t} variant="blue" />)}
+                    </div>
+                  </div>
+                </div>
+              </RevealBlock>
+            )}
+          </div>
+        </div>
+      </section>
+
+      {/* STATS / WHY IT MATTERS */}
+      <section className="r-section" style={{ padding: '96px 40px', background: 'var(--blue-deep)', position: 'relative', overflow: 'hidden' }}>
+        <div style={{
+          position: 'absolute',
+          top: 0, left: 0, right: 0, bottom: 0,
+          backgroundImage: `repeating-linear-gradient(0deg, oklch(1 0 0 / 0.03) 0px, oklch(1 0 0 / 0.03) 1px, transparent 1px, transparent 40px)`,
+          pointerEvents: 'none'
+        }}></div>
+        <div style={{ maxWidth: 1280, margin: '0 auto', position: 'relative' }}>
+          <RevealBlock>
+            <div className="section-label" style={{ color: 'oklch(0.7 0.1 252)' }}>De ce contează</div>
+            <h2 className="display-lg" style={{ color: 'var(--white)', marginBottom: 64 }}>
+              RELEVANȚA<br />
+              <span style={{ color: 'oklch(0.85 0.12 252)' }}>ÎN CIFRE ȘI REALITATE</span>
+            </h2>
+          </RevealBlock>
+          <div className="r-grid-4" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 48 }}>
+            {[
+            { n: '8+', label: 'Episoade planificate în sezonul inaugural' },
+            { n: '40–60', label: 'Minute per episod, fără compromisuri de substanță' },
+            { n: '2×', label: 'Episoade pe lună, ritm susținut de conținut' },
+            { n: '5', label: 'Platforme de distribuție — YouTube, Instagram, TikTok, LinkedIn, Spotify' }].
+            map((stat, i) =>
+            <RevealBlock key={i} delay={i * 0.1}>
+                <div>
+                  <div className="stat-number" style={{ color: 'oklch(0.85 0.15 252)' }}>{stat.n}</div>
+                  <div className="stat-label" style={{ color: 'oklch(0.6 0.08 252)' }}>{stat.label}</div>
+                </div>
+              </RevealBlock>
+            )}
+          </div>
+        </div>
+      </section>
+
+      {/* THEMES CLOUD */}
+      <section className="r-section" style={{ padding: '96px 40px', background: 'var(--ink)' }}>
+        <div style={{ maxWidth: 1280, margin: '0 auto' }}>
+          <RevealBlock>
+            <div className="section-label">Universul tematic</div>
+            <h2 className="display-lg" style={{ color: 'var(--white)', marginBottom: 64 }}>
+              TEMELE<br />SEZONULUI
+            </h2>
+          </RevealBlock>
+          <RevealBlock delay={0.15}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>
+              {THEMES_TEASER.map((t, i) =>
+              <button
+                key={i}
+                onClick={() => navigate('episodes')}
+                style={{
+                  fontFamily: 'var(--ff-display)',
+                  fontSize: `clamp(18px, ${1.5 + i * 0.2}vw, ${28 + i * 3}px)`,
+                  color: i % 3 === 0 ? 'var(--blue-bright)' : i % 3 === 1 ? 'var(--cream)' : 'var(--grey)',
+                  background: 'none',
+                  border: 'none',
+                  cursor: 'pointer',
+                  padding: '8px 4px',
+                  transition: 'color 0.2s',
+                  letterSpacing: '0.02em'
+                }}
+                onMouseEnter={(e) => e.currentTarget.style.color = 'var(--white)'}
+                onMouseLeave={(e) => e.currentTarget.style.color = i % 3 === 0 ? 'var(--blue-bright)' : i % 3 === 1 ? 'var(--cream)' : 'var(--grey)'}>
+                
+                  {t.tag}
+                </button>
+              )}
+            </div>
+          </RevealBlock>
+        </div>
+      </section>
+
+      {/* AUDIENCE */}
+      <section className="r-section" style={{ padding: '96px 40px', background: 'var(--ink-soft)' }}>
+        <div style={{ maxWidth: 1280, margin: '0 auto' }}>
+          <RevealBlock>
+            <div className="section-label">Pentru cine</div>
+            <h2 className="display-lg" style={{ color: 'var(--white)', marginBottom: 64 }}>
+              PUBLICUL<br />NOSTRU
+            </h2>
+          </RevealBlock>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 1, border: '1px solid oklch(0.22 0.015 252 / 0.4)' }}>
+            {[
+            { who: 'Studenți REI', why: 'Orientare în carieră, perspective din industrie, și povești reale de la profesorii lor.' },
+            { who: 'Profesori', why: 'Un spațiu pentru a-și exprima expertiza în afara sălii de curs, în format accesibil și modern.' },
+            { who: 'Alumni', why: 'Reconectare cu facultatea, perspective noi, și inspirație pentru traiectorii profesionale.' },
+            { who: 'Viitori studenți', why: 'O fereastră autentică în cultura academică și oportunitățile REI.' },
+            { who: 'Public general', why: 'Economie, geopolitică și societate — accesibil, fără jargon inutil.' }].
+            map((item, i) =>
+            <RevealBlock key={i} delay={i * 0.08}>
+                <div className="card" style={{ padding: 32, height: '100%', cursor: 'default' }}>
+                  <div style={{ fontFamily: 'var(--ff-mono)', fontSize: 10, color: 'var(--blue-bright)', letterSpacing: '0.15em', marginBottom: 12, textTransform: 'uppercase' }}>
+                    {String(i + 1).padStart(2, '0')}
+                  </div>
+                  <div style={{ fontFamily: 'var(--ff-display)', fontSize: 24, color: 'var(--white)', marginBottom: 16 }}>{item.who}</div>
+                  <div style={{ fontSize: 14, lineHeight: 1.7, color: 'var(--grey)' }}>{item.why}</div>
+                </div>
+              </RevealBlock>
+            )}
+          </div>
+        </div>
+      </section>
+
+      {/* TEAM PREVIEW */}
+      <section className="r-section" style={{ padding: '96px 40px', background: 'var(--ink)' }}>
+        <div style={{ maxWidth: 1280, margin: '0 auto' }}>
+          <RevealBlock>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', marginBottom: 48, flexWrap: 'wrap', gap: 24 }}>
+              <div>
+                <div className="section-label">Oamenii din spate</div>
+                <h2 className="display-lg" style={{ color: 'var(--white)' }}>ECHIPA</h2>
+              </div>
+              <button className="btn-outline" onClick={() => navigate('team')}>
+                Cunoaște echipa →
+              </button>
+            </div>
+          </RevealBlock>
+          <RevealBlock delay={0.1}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>
+              {TEAM.map((member, i) =>
+              <div key={i} style={{
+                border: '1px solid oklch(0.22 0.015 252 / 0.4)',
+                padding: '12px 20px',
+                transition: 'border-color 0.2s',
+                cursor: 'default'
+              }}
+              onMouseEnter={(e) => e.currentTarget.style.borderColor = 'var(--blue-bright)'}
+              onMouseLeave={(e) => e.currentTarget.style.borderColor = 'oklch(0.22 0.015 252 / 0.4)'}>
+                
+                  <div style={{ fontFamily: 'var(--ff-mono)', fontSize: 10, color: 'var(--blue-bright)', letterSpacing: '0.12em', marginBottom: 4, textTransform: 'uppercase' }}>
+                    {member.role}
+                  </div>
+                  <div style={{ fontFamily: 'var(--ff-body)', fontSize: 14, color: 'var(--cream)', fontWeight: 500 }}>
+                    {member.name}
+                  </div>
+                </div>
+              )}
+            </div>
+          </RevealBlock>
+        </div>
+      </section>
+
+      {/* CTA / SOCIAL */}
+      <section className="r-section-lg" style={{
+        padding: '120px 40px',
+        background: 'var(--ink-soft)',
+        position: 'relative',
+        overflow: 'hidden',
+        textAlign: 'center'
+      }}>
+        <div style={{
+          position: 'absolute',
+          top: '50%',
+          left: '50%',
+          transform: 'translate(-50%, -50%)',
+          width: '60vw',
+          height: '60vw',
+          borderRadius: '50%',
+          background: 'radial-gradient(circle, oklch(0.48 0.22 252 / 0.06) 0%, transparent 70%)',
+          pointerEvents: 'none'
+        }}></div>
+        <div style={{ maxWidth: 640, margin: '0 auto', position: 'relative' }}>
+          <RevealBlock>
+            <div className="section-label" style={{ justifyContent: 'center' }}>Urmărește lansarea</div>
+            <h2 className="display-lg" style={{ color: 'var(--white)', marginBottom: 24 }}>
+              FII PRIMUL<br />
+              <span style={{ color: 'var(--blue-bright)' }}>CARE ASCULTĂ</span>
+            </h2>
+            <p style={{ fontSize: 16, lineHeight: 1.8, color: 'var(--grey-light)', marginBottom: 48 }}>
+              Primul episod apare săptămâna aceasta. Urmărește-ne pe platformele tale preferate și nu rata lansarea.
+            </p>
+            <div style={{ display: 'flex', justifyContent: 'center', gap: 12, marginBottom: 48, flexWrap: 'wrap' }}>
+              <button className="btn-primary" onClick={() => navigate('episodes')}>
+                Ascultă episoadele →
+              </button>
+              <button className="btn-outline" onClick={() => navigate('contact')}>
+                Contactează-ne
+              </button>
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'center' }}>
+              <SocialLinks />
+            </div>
+          </RevealBlock>
+        </div>
+      </section>
+    </div>);
+
+}
+
+// ─── ABOUT PAGE ───────────────────────────────────────────────────────────────
+
+function AboutPage({ navigate }) {
+  return (
+    <div className="page page-transition" style={{ paddingTop: 68 }}>
+      <PageBanner title="Despre" subtitle="Proiect & Misiune" />
+      {/* Hero */}
+      <section className="r-section-tight" style={{ padding: '80px 40px 96px', background: 'var(--ink)', position: 'relative', overflow: 'hidden' }}>
+        <div style={{
+          position: 'absolute', top: 0, right: 0, width: '40%', height: '100%',
+          background: 'linear-gradient(90deg, transparent, oklch(0.48 0.22 252 / 0.04))',
+          pointerEvents: 'none'
+        }}></div>
+        <div style={{ maxWidth: 1280, margin: '0 auto' }}>
+          <RevealBlock>
+            <div className="section-label">Despre proiect</div>
+            <h1 className="display-xl" style={{ maxWidth: 780, marginBottom: 40 }}>
+              UNSCRIPTED.<br />
+              <span style={{ color: 'var(--blue-bright)' }}>UNFILTERED.</span><br />
+              UNCUT.
+            </h1>
+          </RevealBlock>
+          <RevealBlock delay={0.2}>
+            <p style={{ fontSize: 20, lineHeight: 1.8, color: 'var(--grey-light)', maxWidth: 640, fontWeight: 300 }}>
+              REI Insights este o inițiativă de comunicare a Facultății de Relații Economice Internaționale, concepută nu pentru a impresiona, ci pentru a conecta.
+            </p>
+          </RevealBlock>
+        </div>
+      </section>
+
+      <Marquee />
+
+      {/* Mission */}
+      <section className="r-section" style={{ padding: '96px 40px', background: 'var(--ink-soft)' }}>
+        <div className="r-split-2col" style={{ maxWidth: 1280, margin: '0 auto', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 80 }}>
+          <RevealBlock>
+            <div className="section-label">Misiunea</div>
+            <h2 className="display-md" style={{ color: 'var(--white)', marginBottom: 32 }}>
+              De ce există<br />
+              <span style={{ color: 'var(--blue-bright)' }}>acest podcast?</span>
+            </h2>
+            <div className="quote-block">
+              <p>"Un program academic poate preda teorii. Un podcast bun poate schimba perspectiva."</p>
+              <cite>— Echipa REI Insights</cite>
+            </div>
+          </RevealBlock>
+          <RevealBlock delay={0.2}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 28 }}>
+              {[
+              'Podcastul REI Insights a apărut dintr-o convingere simplă: există o distanță între ce se predă și ce se trăiește. Între manual și realitate. Între catedră și birou.',
+              'Ne-am propus să reducem această distanță prin conversații autentice cu cei care trăiesc la intersecția academiei și a lumii reale — profesori, alumni, experți.',
+              'Nu suntem un proiect de PR al facultății. Suntem un proiect de comunicare cu substanță, construit de studenți care înțeleg că relevanța se construiește, nu se decretează.'].
+              map((text, i) =>
+              <p key={i} style={{ fontSize: 16, lineHeight: 1.8, color: 'var(--grey-light)' }}>{text}</p>
+              )}
+            </div>
+          </RevealBlock>
+        </div>
+      </section>
+
+      {/* Format */}
+      <section className="r-section" style={{ padding: '96px 40px', background: 'var(--ink)' }}>
+        <div style={{ maxWidth: 1280, margin: '0 auto' }}>
+          <RevealBlock>
+            <div className="section-label">Cum funcționează</div>
+            <h2 className="display-lg" style={{ color: 'var(--white)', marginBottom: 64 }}>
+              FORMATUL
+            </h2>
+          </RevealBlock>
+          <div className="r-grid-5" style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 1, border: '1px solid oklch(0.22 0.015 252 / 0.4)' }}>
+            {[
+            { step: '01', label: 'Intro', time: '3–5 min', desc: 'Prezentarea invitatului și a temei zilei.' },
+            { step: '02', label: 'Parcurs Personal', time: '10 min', desc: 'Povestea invitatului — de la student la expert.' },
+            { step: '03', label: 'Nucleul Tematic', time: '20–30 min', desc: 'Dezbaterea subiectului principal, cu profunzime.' },
+            { step: '04', label: 'Rapid Fire REI', time: '5 min', desc: 'Întrebări fulger pentru sfaturi concrete.' },
+            { step: '05', label: 'Outro', time: '2 min', desc: 'Concluzii și îndemnuri pentru studenți.' }].
+            map((s, i) =>
+            <RevealBlock key={i} delay={i * 0.08}>
+                <div style={{
+                padding: 28,
+                borderRight: i < 4 ? '1px solid oklch(0.22 0.015 252 / 0.4)' : 'none',
+                height: '100%',
+                transition: 'background 0.2s'
+              }}
+              onMouseEnter={(e) => e.currentTarget.style.background = 'oklch(0.12 0.02 252)'}
+              onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}>
+                
+                  <div style={{ fontFamily: 'var(--ff-mono)', fontSize: 28, color: 'oklch(0.22 0.015 252)', fontWeight: 600, marginBottom: 16, lineHeight: 1 }}>{s.step}</div>
+                  <div style={{ fontFamily: 'var(--ff-display)', fontSize: 18, color: 'var(--white)', marginBottom: 4 }}>{s.label}</div>
+                  <div style={{ fontFamily: 'var(--ff-mono)', fontSize: 10, color: 'var(--blue-bright)', letterSpacing: '0.12em', marginBottom: 16 }}>{s.time}</div>
+                  <div style={{ fontSize: 13, lineHeight: 1.6, color: 'var(--grey)' }}>{s.desc}</div>
+                </div>
+              </RevealBlock>
+            )}
+          </div>
+        </div>
+      </section>
+
+      {/* Distribution */}
+      <section className="r-section" style={{ padding: '96px 40px', background: 'var(--blue-deep)', position: 'relative', overflow: 'hidden' }}>
+        <div style={{ maxWidth: 1280, margin: '0 auto' }}>
+          <RevealBlock>
+            <div className="section-label">Distribuție</div>
+            <h2 className="display-lg" style={{ color: 'var(--white)', marginBottom: 48 }}>
+              UNDE NE<br />GĂSEȘTI
+            </h2>
+          </RevealBlock>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: 24 }}>
+            {[
+            { platform: 'YouTube', format: 'Episod integral video' },
+            { platform: 'Spotify', format: 'Format audio' },
+            { platform: 'Instagram', format: 'Reels · Fragmente cheie' },
+            { platform: 'TikTok', format: 'Shorts · Momentele tari' },
+            { platform: 'LinkedIn', format: 'Perspective profesionale' },
+            { platform: 'Facebook', format: 'Episod integral video' }].
+            map((p, i) =>
+            <RevealBlock key={i} delay={i * 0.07}>
+                <div style={{
+                border: '1px solid oklch(0.4 0.12 252 / 0.4)',
+                padding: 24,
+                transition: 'border-color 0.2s, background 0.2s'
+              }}
+              onMouseEnter={(e) => {e.currentTarget.style.borderColor = 'oklch(0.7 0.2 252)';e.currentTarget.style.background = 'oklch(0.32 0.18 252 / 0.3)';}}
+              onMouseLeave={(e) => {e.currentTarget.style.borderColor = 'oklch(0.4 0.12 252 / 0.4)';e.currentTarget.style.background = 'transparent';}}>
+                
+                  <div style={{ fontFamily: 'var(--ff-display)', fontSize: 22, color: 'var(--white)', marginBottom: 8 }}>{p.platform}</div>
+                  <div style={{ fontFamily: 'var(--ff-mono)', fontSize: 10, color: 'oklch(0.65 0.12 252)', letterSpacing: '0.12em', textTransform: 'uppercase' }}>{p.format}</div>
+                </div>
+              </RevealBlock>
+            )}
+          </div>
+        </div>
+      </section>
+
+      {/* KPIs / Promise */}
+      <section className="r-section" style={{ padding: '96px 40px', background: 'var(--ink-soft)' }}>
+        <div style={{ maxWidth: 1280, margin: '0 auto' }}>
+          <RevealBlock>
+            <div className="section-label">Promisiunea editorială</div>
+            <h2 className="display-lg" style={{ color: 'var(--white)', marginBottom: 64 }}>CE GARANTĂM</h2>
+          </RevealBlock>
+          <div className="r-split-2col" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 40 }}>
+            {[
+            { title: 'Conținut cu substanță', desc: 'Nicio emisiune nu este produsă pentru a bifa un casetou institutional. Fiecare episod are o miză, o teză și un argument.' },
+            { title: 'Invitați credibili', desc: 'Profesori REI, experți, alumni — oameni cu traiectorii reale și perspective verificate, nu figuri decorative.' },
+            { title: 'Producție serioasă', desc: 'Audio-video de calitate, structură clară, montaj atent. Podcastul arată ca ce este: un proiect profesional.' },
+            { title: 'Ritm constant', desc: 'Bilunnar, fără pauze lungi. Ne luăm în serios angajamentul față de public și față de invitați.' }].
+            map((item, i) =>
+            <RevealBlock key={i} delay={i * 0.1}>
+                <div className="card" style={{ padding: 36 }}>
+                  <div style={{ fontFamily: 'var(--ff-mono)', fontSize: 10, color: 'var(--blue-bright)', letterSpacing: '0.15em', marginBottom: 16, textTransform: 'uppercase' }}>0{i + 1}</div>
+                  <div style={{ fontFamily: 'var(--ff-display)', fontSize: 26, color: 'var(--white)', marginBottom: 16 }}>{item.title}</div>
+                  <div style={{ fontSize: 15, lineHeight: 1.75, color: 'var(--grey-light)' }}>{item.desc}</div>
+                </div>
+              </RevealBlock>
+            )}
+          </div>
+        </div>
+      </section>
+    </div>);
+
+}
+
+// ─── EPISODES PAGE ────────────────────────────────────────────────────────────
+
+function EpisodesPage({ navigate }) {
+  const [activeFilter, setActiveFilter] = useState('Toate');
+  const filters = ['Toate', 'Erasmus', 'Piața muncii', 'Geopolitică', 'Ideologii', 'Piețe financiare', 'Etică', 'Soft Skills'];
+
+  const filtered = activeFilter === 'Toate' ?
+  EPISODES :
+  EPISODES.filter((ep) => ep.tags.some((t) => t.toLowerCase().includes(activeFilter.toLowerCase()) || activeFilter.toLowerCase().includes(t.toLowerCase())));
+
+  return (
+    <div className="page page-transition" style={{ paddingTop: 68 }}>
+      <PageBanner title="Episoade" subtitle="Catalog & Arhivă" />
+      <section className="r-section-tight" style={{ padding: '80px 40px 64px', background: 'var(--ink)' }}>
+        <div style={{ maxWidth: 1280, margin: '0 auto' }}>
+          <RevealBlock>
+            <div className="section-label">Catalog episoade</div>
+            <h1 className="display-xl" style={{ marginBottom: 16 }}>
+              EPISOADE
+            </h1>
+            <p style={{ fontSize: 16, color: 'var(--grey-light)', maxWidth: 560, marginBottom: 48 }}>
+              Un sezon inaugural de conversații cu cadrele didactice REI. Primul episod apare <span style={{ color: 'var(--blue-bright)', fontWeight: 600 }}>săptămâna aceasta</span>.
+            </p>
+          </RevealBlock>
+
+          {/* Filter row */}
+          <RevealBlock delay={0.1}>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 64 }}>
+              {filters.map((f) =>
+              <button
+                key={f}
+                className={`filter-btn ${activeFilter === f ? 'active' : ''}`}
+                onClick={() => setActiveFilter(f)}>
+                
+                  {f}
+                </button>
+              )}
+            </div>
+          </RevealBlock>
+
+          {/* Featured: first episode */}
+          {(activeFilter === 'Toate' || EPISODES[0].tags.some((t) => t.toLowerCase().includes(activeFilter.toLowerCase()))) &&
+          <RevealBlock delay={0.15}>
+              <div style={{ marginBottom: 48 }}>
+                <div style={{ fontFamily: 'var(--ff-mono)', fontSize: 10, letterSpacing: '0.18em', color: 'var(--blue-bright)', textTransform: 'uppercase', marginBottom: 16 }}>
+                  ★ Episod special de lansare
+                </div>
+                <div
+                className="r-split-2col"
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: '1fr 1fr',
+                  border: '1px solid var(--blue)',
+                  overflow: 'hidden',
+                  cursor: 'pointer',
+                  transition: 'border-color 0.2s'
+                }}
+                onClick={() => navigate('episode', EPISODES[0])}
+                onMouseEnter={(e) => e.currentTarget.style.borderColor = 'var(--blue-bright)'}
+                onMouseLeave={(e) => e.currentTarget.style.borderColor = 'var(--blue)'}>
+
+                  <div style={{ position: 'relative', minHeight: 320 }}>
+                    <PlaceholderImage label="Cover episod 001 — Erasmus, Așteptări și Realități" height="100%" style={{ minHeight: 320 }} />
+                    <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(90deg, oklch(0.48 0.22 252 / 0.2), transparent)', pointerEvents: 'none' }}></div>
+                    <div style={{ position: 'absolute', top: 20, left: 20 }}>
+                      <Tag label="Curând · Săptămâna aceasta" variant="live" dot={true} />
+                    </div>
+                  </div>
+                  <div className="r-pad-xl" style={{ padding: 40, background: 'var(--ink-soft)', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
+                    <div>
+                      <div style={{ fontFamily: 'var(--ff-mono)', fontSize: 11, color: 'var(--blue-bright)', letterSpacing: '0.15em', marginBottom: 16 }}>EP. 001 · Episod pilot</div>
+                      <h2 className="display-md" style={{ color: 'var(--white)', marginBottom: 16 }}>{EPISODES[0].title}</h2>
+                      <div style={{ fontFamily: 'var(--ff-mono)', fontSize: 11, color: 'var(--grey-light)', letterSpacing: '0.1em', marginBottom: 24 }}>
+                        Invitat: {EPISODES[0].guest} · {EPISODES[0].role}
+                      </div>
+                      <p style={{ fontSize: 15, lineHeight: 1.75, color: 'var(--grey-light)', marginBottom: 24 }}>{EPISODES[0].description}</p>
+                    </div>
+                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                      {EPISODES[0].tags.map((t) => <Tag key={t} label={t} variant="blue" />)}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </RevealBlock>
+          }
+
+          {/* Episode grid */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: 24 }}>
+            {filtered.slice(1).map((ep, i) =>
+            <RevealBlock key={ep.id} delay={i * 0.07}>
+                <div className="ep-card" onClick={() => navigate('episode', ep)}>
+                  <div className="ep-card-thumb">
+                    <PlaceholderImage label={`Episod ${ep.number} — ${ep.guest}`} />
+                    <div className="ep-card-thumb-inner">
+                      <div className="ep-card-play">▶</div>
+                    </div>
+                    <div style={{ position: 'absolute', top: 16, right: 16 }}>
+                      <Tag label="Planificat" variant="cream" />
+                    </div>
+                  </div>
+                  <div className="ep-card-body">
+                    <div className="ep-card-number">EP. {ep.number}</div>
+                    <div className="ep-card-title">{ep.title}</div>
+                    <div className="ep-card-guest">Invitat: {ep.guest}</div>
+                    <div className="ep-card-desc">{ep.description}</div>
+                    <div className="ep-card-tags">{ep.tags.map((t) => <Tag key={t} label={t} variant="blue" />)}</div>
+                  </div>
+                </div>
+              </RevealBlock>
+            )}
+          </div>
+        </div>
+      </section>
+    </div>);
+
+}
+
+// ─── SINGLE EPISODE PAGE ─────────────────────────────────────────────────────
+
+function EpisodePage({ episode, navigate }) {
+  const ep = episode || EPISODES[0];
+  const [showTranscript, setShowTranscript] = useState(false);
+  return (
+    <div className="page page-transition" style={{ paddingTop: 68 }}>
+      <PageBanner title="Episoade" subtitle="Episod" />
+      {/* Hero */}
+      <section className="r-section-tight" style={{
+        padding: '64px 40px',
+        background: 'var(--ink)',
+        borderBottom: '1px solid oklch(0.22 0.015 252 / 0.4)',
+        position: 'relative',
+        overflow: 'hidden'
+      }}>
+        <div style={{ position: 'absolute', inset: 0, background: `radial-gradient(ellipse 60% 60% at 80% 50%, oklch(0.48 0.22 252 / 0.08), transparent)`, pointerEvents: 'none' }}></div>
+        <div style={{ maxWidth: 1280, margin: '0 auto', position: 'relative' }}>
+          <button
+            onClick={() => navigate('episodes')}
+            style={{ fontFamily: 'var(--ff-mono)', fontSize: 10, letterSpacing: '0.15em', color: 'var(--grey)', background: 'none', border: 'none', cursor: 'pointer', textTransform: 'uppercase', marginBottom: 32, display: 'flex', alignItems: 'center', gap: 8, padding: 0 }}>
+            
+            ← Înapoi la episoade
+          </button>
+          <div className="r-split-2col" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 64, alignItems: 'center' }}>
+            <RevealBlock>
+              <div style={{ display: 'flex', gap: 8, marginBottom: 24, flexWrap: 'wrap' }}>
+                <Tag label={`EP. ${ep.number}`} variant="blue" />
+                {ep.status === 'soon' && <Tag label="Curând" variant="live" dot={true} />}
+                {ep.status === 'planned' && <Tag label="Planificat" variant="cream" />}
+                {ep.intro && <Tag label="Episod Pilot" variant="blue" />}
+              </div>
+              <h1 className="display-lg" style={{ color: 'var(--white)', marginBottom: 24 }}>{ep.title}</h1>
+              <div style={{ display: 'flex', gap: 24, marginBottom: 32, flexWrap: 'wrap' }}>
+                <div>
+                  <div style={{ fontFamily: 'var(--ff-mono)', fontSize: 9, letterSpacing: '0.15em', color: 'var(--grey)', textTransform: 'uppercase', marginBottom: 4 }}>Invitat</div>
+                  <div style={{ fontFamily: 'var(--ff-body)', fontSize: 18, fontWeight: 600, color: 'var(--cream)' }}>{ep.guest}</div>
+                </div>
+                <div>
+                  <div style={{ fontFamily: 'var(--ff-mono)', fontSize: 9, letterSpacing: '0.15em', color: 'var(--grey)', textTransform: 'uppercase', marginBottom: 4 }}>Rol</div>
+                  <div style={{ fontSize: 15, color: 'var(--grey-light)' }}>{ep.role}</div>
+                </div>
+                <div>
+                  <div style={{ fontFamily: 'var(--ff-mono)', fontSize: 9, letterSpacing: '0.15em', color: 'var(--grey)', textTransform: 'uppercase', marginBottom: 4 }}>Durată</div>
+                  <div style={{ fontSize: 15, color: 'var(--grey-light)' }}>{ep.duration}</div>
+                </div>
+              </div>
+              <p style={{ fontSize: 16, lineHeight: 1.8, color: 'var(--grey-light)', marginBottom: 32 }}>{ep.description}</p>
+              {ep.intro &&
+              <p style={{ fontSize: 14, lineHeight: 1.7, color: 'var(--grey)', borderLeft: '2px solid var(--blue)', paddingLeft: 16 }}>
+                  Acest episod inaugural include și o introducere în viziunea de ansamblu a podcastului — ce conversații vor urma, de ce contează și ce tipuri de întrebări structurează fiecare episod.
+                </p>
+              }
+            </RevealBlock>
+            <RevealBlock delay={0.2}>
+              <div style={{ position: 'relative' }}>
+                <PlaceholderImage label={`Foto invitat — ${ep.guest}`} style={{ minHeight: 380 }} />
+                <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(135deg, oklch(0.48 0.22 252 / 0.2), transparent)', pointerEvents: 'none' }}></div>
+                <div style={{ position: 'absolute', bottom: 0, left: 0, right: 0, padding: 24, background: 'linear-gradient(transparent, oklch(0.08 0.01 252 / 0.9))' }}>
+                  <div className="ep-num-watermark" style={{ fontFamily: 'var(--ff-display)', fontSize: 64, color: 'oklch(0.48 0.22 252 / 0.3)', lineHeight: 1 }}>{ep.number}</div>
+                </div>
+              </div>
+            </RevealBlock>
+          </div>
+        </div>
+      </section>
+
+      {/* Embed placeholder */}
+      <section className="r-section-tight" style={{ padding: '64px 40px', background: 'var(--ink-soft)' }}>
+        <div style={{ maxWidth: 1280, margin: '0 auto' }}>
+          <RevealBlock>
+            <div className="section-label">Video & Audio</div>
+            <div className="r-split-asym-rev" style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 32 }}>
+              {/* YouTube embed placeholder */}
+              <div style={{
+                background: 'oklch(0.1 0.02 252)',
+                border: '1px solid oklch(0.22 0.015 252 / 0.6)',
+                aspectRatio: '16/9',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 16,
+                fontFamily: 'var(--ff-mono)',
+                color: 'var(--grey)',
+                letterSpacing: '0.1em',
+                fontSize: 11,
+                textTransform: 'uppercase'
+              }}>
+                <div style={{ width: 64, height: 64, borderRadius: '50%', border: '2px solid oklch(0.3 0.015 252)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 20, color: 'var(--grey-light)' }}>▶</div>
+                <div>YouTube · Episod integral</div>
+                <div style={{ fontSize: 9, color: 'var(--grey)', opacity: 0.6 }}>Disponibil la lansare</div>
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+                {/* Spotify placeholder */}
+                {['Spotify · Audio', 'Apple Podcasts', 'Google Podcasts'].map((pl) =>
+                <div key={pl} style={{
+                  background: 'oklch(0.1 0.02 252)',
+                  border: '1px solid oklch(0.22 0.015 252 / 0.4)',
+                  padding: '20px 24px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 12,
+                  cursor: 'pointer',
+                  transition: 'border-color 0.2s'
+                }}
+                onMouseEnter={(e) => e.currentTarget.style.borderColor = 'var(--blue)'}
+                onMouseLeave={(e) => e.currentTarget.style.borderColor = 'oklch(0.22 0.015 252 / 0.4)'}>
+                  
+                    <span style={{ fontFamily: 'var(--ff-mono)', fontSize: 11, letterSpacing: '0.12em', color: 'var(--grey-light)', textTransform: 'uppercase' }}>{pl}</span>
+                    <span style={{ fontFamily: 'var(--ff-mono)', fontSize: 9, color: 'oklch(0.35 0.01 252)', letterSpacing: '0.1em' }}>Curând</span>
+                  </div>
+                )}
+              </div>
+            </div>
+          </RevealBlock>
+        </div>
+      </section>
+
+      {/* Themes + Quote */}
+      <section className="r-section-tight" style={{ padding: '64px 40px', background: 'var(--ink)' }}>
+        <div className="r-split-2col" style={{ maxWidth: 1280, margin: '0 auto', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 64 }}>
+          <RevealBlock>
+            <div className="section-label">Teme abordate</div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              {ep.themes && ep.themes.map((theme, i) =>
+              <div key={i} style={{
+                padding: '16px 20px',
+                border: '1px solid oklch(0.22 0.015 252 / 0.4)',
+                fontFamily: 'var(--ff-body)',
+                fontSize: 15,
+                color: 'var(--cream)',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 12,
+                transition: 'border-color 0.2s'
+              }}
+              onMouseEnter={(e) => e.currentTarget.style.borderColor = 'var(--blue)'}
+              onMouseLeave={(e) => e.currentTarget.style.borderColor = 'oklch(0.22 0.015 252 / 0.4)'}>
+                
+                  <span style={{ color: 'var(--blue-bright)', fontFamily: 'var(--ff-mono)', fontSize: 11 }}>→</span>
+                  {theme}
+                </div>
+              )}
+            </div>
+          </RevealBlock>
+          <RevealBlock delay={0.15}>
+            <div className="section-label">Citat cheie</div>
+            {ep.quote &&
+            <div className="quote-block">
+                <p>"{ep.quote}"</p>
+                <cite>— {ep.guest}</cite>
+              </div>
+            }
+            <div style={{ marginTop: 32 }}>
+              <div className="section-label" style={{ marginBottom: 16 }}>Taguri</div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                {ep.tags.map((t) => <Tag key={t} label={t} variant="blue" />)}
+              </div>
+            </div>
+          </RevealBlock>
+        </div>
+      </section>
+
+      {/* Transcript / Reading mode */}
+      <section className="r-section-tight" style={{ padding: '64px 40px', background: 'var(--ink)' }}>
+        <div style={{ maxWidth: 1280, margin: '0 auto' }}>
+          <RevealBlock>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 32, flexWrap: 'wrap', gap: 16 }}>
+              <div>
+                <div className="section-label">Citește episodul</div>
+                <h2 className="display-md" style={{ color: 'var(--white)' }}>Transcript</h2>
+              </div>
+              <button
+                className={showTranscript ? 'btn-primary' : 'btn-outline'}
+                onClick={() => setShowTranscript(!showTranscript)}>
+                
+                {showTranscript ? '↑ Ascunde transcriptul' : '↓ Citește în loc să asculți'}
+              </button>
+            </div>
+
+            {!showTranscript &&
+            <div style={{ padding: '40px 48px', border: '1px solid oklch(0.22 0.015 252 / 0.4)', background: 'var(--ink-soft)', display: 'flex', alignItems: 'center', gap: 32, flexWrap: 'wrap' }}>
+                <div style={{ fontSize: 48 }}>📖</div>
+                <div>
+                  <div style={{ fontFamily: 'var(--ff-display)', fontSize: 24, color: 'var(--white)', marginBottom: 8 }}>Preferi să citești?</div>
+                  <p style={{ fontSize: 14, lineHeight: 1.7, color: 'var(--grey-light)', maxWidth: 560 }}>
+                    Transcriptul integral al episodului este disponibil pentru cei care vor să parcurgă conversația în format text — la orice oră, fără căști, în ritmul propriu.
+                  </p>
+                </div>
+              </div>
+            }
+
+            {showTranscript && ep.transcript &&
+            <div style={{ border: '1px solid oklch(0.22 0.015 252 / 0.4)', background: 'var(--ink-soft)', overflow: 'hidden' }}>
+                {/* Transcript header */}
+                <div className="transcript-header" style={{ padding: '24px 32px', borderBottom: '1px solid oklch(0.22 0.015 252 / 0.4)', display: 'flex', alignItems: 'center', gap: 16, background: 'oklch(0.12 0.02 252)', flexWrap: 'wrap' }}>
+                  <Tag label={`EP. ${ep.number}`} variant="blue" />
+                  <span style={{ fontFamily: 'var(--ff-mono)', fontSize: 10, color: 'var(--grey)', letterSpacing: '0.12em', textTransform: 'uppercase' }}>Transcript integral · {ep.duration}</span>
+                </div>
+                {/* Transcript body */}
+                <div className="transcript-body" style={{ padding: '40px 48px', maxHeight: 600, overflowY: 'auto' }}>
+                  {ep.transcript.map((block, i) =>
+                <div key={i} className="transcript-row" style={{ marginBottom: 32, display: 'grid', gridTemplateColumns: '120px 1fr', gap: 24, alignItems: 'start' }}>
+                      <div className="transcript-speaker" style={{ fontFamily: 'var(--ff-mono)', fontSize: 10, color: block.speaker === 'Moderator' ? 'var(--blue-bright)' : 'var(--grey-light)', letterSpacing: '0.1em', textTransform: 'uppercase', paddingTop: 3, borderRight: '1px solid oklch(0.22 0.015 252 / 0.4)', paddingRight: 16 }}>
+                        {block.speaker}
+                      </div>
+                      <p style={{ fontSize: 15, lineHeight: 1.8, color: 'var(--cream)', fontStyle: block.speaker === 'Moderator' ? 'italic' : 'normal' }}>
+                        {block.text}
+                      </p>
+                    </div>
+                )}
+                </div>
+              </div>
+            }
+
+            {showTranscript && !ep.transcript &&
+            <div style={{ padding: '40px 48px', border: '1px solid oklch(0.22 0.015 252 / 0.4)', background: 'var(--ink-soft)', textAlign: 'center' }}>
+                <div style={{ fontFamily: 'var(--ff-display)', fontSize: 28, color: 'var(--white)', marginBottom: 12 }}>Transcript în curând</div>
+                <p style={{ fontSize: 14, color: 'var(--grey-light)' }}>Transcriptul acestui episod va fi disponibil la scurt timp după lansare.</p>
+              </div>
+            }
+          </RevealBlock>
+        </div>
+      </section>
+
+      {/* Related episodes */}
+      <section className="r-section-tight" style={{ padding: '64px 40px', background: 'var(--ink-soft)' }}>
+        <div style={{ maxWidth: 1280, margin: '0 auto' }}>
+          <RevealBlock>
+            <div className="section-label">Alte episoade</div>
+            <div className="r-grid-3" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 24, marginTop: 32 }}>
+              {EPISODES.filter((e) => e.id !== ep.id).slice(0, 3).map((rel, i) =>
+              <RevealBlock key={rel.id} delay={i * 0.08}>
+                  <div className="ep-card" onClick={() => {navigate('episode', rel);window.scrollTo(0, 0);}}>
+                    <div className="ep-card-body">
+                      <div className="ep-card-number">EP. {rel.number}</div>
+                      <div className="ep-card-title">{rel.title}</div>
+                      <div className="ep-card-guest">Invitat: {rel.guest}</div>
+                      <div className="ep-card-tags" style={{ marginTop: 12 }}>
+                        {rel.tags.slice(0, 2).map((t) => <Tag key={t} label={t} variant="blue" />)}
+                      </div>
+                    </div>
+                  </div>
+                </RevealBlock>
+              )}
+            </div>
+          </RevealBlock>
+        </div>
+      </section>
+    </div>);
+
+}
+
+// ─── TEAM PAGE ────────────────────────────────────────────────────────────────
+
+function TeamPage() {
+  return (
+    <div className="page page-transition" style={{ paddingTop: 68 }}>
+      <PageBanner title="Echipa" subtitle="Oamenii din spate" />
+      <section className="r-section-tight" style={{ padding: '80px 40px 64px', background: 'var(--ink)' }}>
+        <div style={{ maxWidth: 1280, margin: '0 auto' }}>
+          <RevealBlock>
+            <div className="section-label">Oamenii din spate</div>
+            <h1 className="display-xl" style={{ marginBottom: 32 }}>
+              ECHIPA<br />
+              <span style={{ color: 'var(--blue-bright)' }}>PODCAST REI</span>
+            </h1>
+            <p style={{ fontSize: 18, lineHeight: 1.8, color: 'var(--grey-light)', maxWidth: 600, marginBottom: 64, fontWeight: 300 }}>
+              Un grup de studenți REI care au transformat o idee în proiect de producție. Nu o sarcină de curs — o inițiativă reală, cu mize reale.
+            </p>
+          </RevealBlock>
+
+          <Marquee />
+
+          <div style={{ marginTop: 80 }}>
+            <RevealBlock>
+              <div className="section-label">Membrii echipei</div>
+            </RevealBlock>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 1, border: '1px solid oklch(0.22 0.015 252 / 0.4)', marginTop: 32 }}>
+              {TEAM.map((member, i) =>
+              <RevealBlock key={i} delay={i * 0.05}>
+                  <div style={{
+                  padding: '32px 28px',
+                  borderRight: '1px solid oklch(0.22 0.015 252 / 0.4)',
+                  borderBottom: '1px solid oklch(0.22 0.015 252 / 0.4)',
+                  height: '100%',
+                  transition: 'background 0.2s',
+                  position: 'relative',
+                  overflow: 'hidden'
+                }}
+                onMouseEnter={(e) => e.currentTarget.style.background = 'oklch(0.12 0.02 252)'}
+                onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}>
+                  
+                    {/* Avatar placeholder */}
+                    <div style={{
+                    width: 48, height: 48,
+                    borderRadius: '50%',
+                    border: '1px solid oklch(0.22 0.015 252)',
+                    background: 'oklch(0.14 0.02 252)',
+                    display: 'flex', alignItems: 'center', justifyContent: 'center',
+                    fontFamily: 'var(--ff-display)',
+                    fontSize: 18,
+                    color: 'var(--blue-bright)',
+                    marginBottom: 20
+                  }}>
+                      {member.name.charAt(0)}
+                    </div>
+                    <div style={{ fontFamily: 'var(--ff-mono)', fontSize: 9, color: 'var(--blue-bright)', letterSpacing: '0.15em', textTransform: 'uppercase', marginBottom: 8 }}>{member.role}</div>
+                    <div style={{ fontFamily: 'var(--ff-body)', fontSize: 16, color: 'var(--white)', fontWeight: 500, lineHeight: 1.3 }}>{member.name}</div>
+                    <div style={{ position: 'absolute', bottom: 16, right: 16, fontFamily: 'var(--ff-mono)', fontSize: 28, color: 'oklch(0.18 0.015 252)', fontWeight: 600, opacity: "2" }}>{String(i + 1).padStart(2, '0')}</div>
+                  </div>
+                </RevealBlock>
+              )}
+            </div>
+          </div>
+
+          {/* Join CTA */}
+          <RevealBlock delay={0.2}>
+            <div className="team-join" style={{
+              marginTop: 80,
+              padding: 48,
+              border: '1px solid oklch(0.22 0.015 252 / 0.4)',
+              background: 'var(--ink-soft)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 32,
+              flexWrap: 'wrap'
+            }}>
+              <div>
+                <div className="section-label" style={{ marginBottom: 12 }}>Alătură-te</div>
+                <h2 className="display-md" style={{ color: 'var(--white)', marginBottom: 12 }}>Faci parte din REI?</h2>
+                <p style={{ fontSize: 15, color: 'var(--grey-light)', maxWidth: 480 }}>
+                  Căutăm în permanență studenți pasionați de producție media, comunicare, regie sau scenariu. Dacă ai energie și idei — vorbim.
+                </p>
+              </div>
+              <button className="btn-primary">
+                Trimite un mesaj →
+              </button>
+            </div>
+          </RevealBlock>
+        </div>
+      </section>
+    </div>);
+
+}
+
+// ─── CONTACT PAGE ─────────────────────────────────────────────────────────────
+
+function ContactPage() {
+  const [formData, setFormData] = useState({ name: '', email: '', subject: '', message: '', type: 'general' });
+  const [sent, setSent] = useState(false);
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    setSent(true);
+  };
+
+  return (
+    <div className="page page-transition" style={{ paddingTop: 68 }}>
+      <PageBanner title="Contact" subtitle="Hai să vorbim" />
+      <section className="r-section-tight" style={{ padding: '80px 40px 96px', background: 'var(--ink)' }}>
+        <div style={{ maxWidth: 1280, margin: '0 auto' }}>
+          <RevealBlock>
+            <div className="section-label">Contactează-ne</div>
+            <h1 className="display-xl" style={{ marginBottom: 32 }}>
+              HAI SĂ<br />
+              <span style={{ color: 'var(--blue-bright)' }}>VORBIM</span>
+            </h1>
+          </RevealBlock>
+
+          <div className="r-split-asym" style={{ display: 'grid', gridTemplateColumns: '1fr 1.5fr', gap: 80, marginTop: 16 }}>
+            {/* Left column */}
+            <RevealBlock>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 48 }}>
+                <div>
+                  <div style={{ fontFamily: 'var(--ff-display)', fontSize: 20, color: 'var(--white)', marginBottom: 16 }}>Propune un invitat</div>
+                  <p style={{ fontSize: 14, lineHeight: 1.7, color: 'var(--grey-light)', marginBottom: 16 }}>
+                    Cunoști un profesor REI cu o poveste fascinantă, un alumni cu o traiectorie neașteptată sau un expert din industrie care merită o conversație? Scrie-ne.
+                  </p>
+                </div>
+                <div>
+                  <div style={{ fontFamily: 'var(--ff-display)', fontSize: 20, color: 'var(--white)', marginBottom: 16 }}>Colaborări</div>
+                  <p style={{ fontSize: 14, lineHeight: 1.7, color: 'var(--grey-light)', marginBottom: 16 }}>
+                    Dacă reprezinți o organizație, companie sau inițiativă cu valori comune, suntem deschiși la parteneriate care au sens.
+                  </p>
+                </div>
+                <div>
+                  <div style={{ fontFamily: 'var(--ff-display)', fontSize: 20, color: 'var(--white)', marginBottom: 16 }}>Echipa de producție</div>
+                  <p style={{ fontSize: 14, lineHeight: 1.7, color: 'var(--grey-light)', marginBottom: 16 }}>
+                    Facultatea de Relații Economice Internaționale<br />
+                    ASE București
+                  </p>
+                </div>
+                <div>
+                  <div className="section-label" style={{ marginBottom: 16 }}>Urmărește-ne</div>
+                  <SocialLinks />
+                </div>
+              </div>
+            </RevealBlock>
+
+            {/* Form */}
+            <RevealBlock delay={0.2}>
+              {sent ?
+              <div style={{
+                padding: 48,
+                border: '1px solid var(--blue)',
+                background: 'oklch(0.48 0.22 252 / 0.06)',
+                textAlign: 'center',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                gap: 16
+              }}>
+                  <div style={{ fontSize: 48 }}>✓</div>
+                  <h2 className="display-md" style={{ color: 'var(--white)' }}>Mesaj trimis!</h2>
+                  <p style={{ fontSize: 15, color: 'var(--grey-light)' }}>Îți vom răspunde cât mai curând posibil.</p>
+                  <button className="btn-primary" onClick={() => setSent(false)}>Trimite alt mesaj</button>
+                </div> :
+
+              <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
+                  {/* Type selector */}
+                  <div>
+                    <label className="form-label">Tipul mesajului</label>
+                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                      {[
+                    { val: 'general', label: 'General' },
+                    { val: 'guest', label: 'Propune un invitat' },
+                    { val: 'collab', label: 'Colaborare' },
+                    { val: 'team', label: 'Alătură-te echipei' }].
+                    map((opt) =>
+                    <button
+                      key={opt.val}
+                      type="button"
+                      className={`filter-btn ${formData.type === opt.val ? 'active' : ''}`}
+                      onClick={() => setFormData((f) => ({ ...f, type: opt.val }))}>
+                      
+                          {opt.label}
+                        </button>
+                    )}
+                    </div>
+                  </div>
+                  <div className="r-grid-2col" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+                    <div>
+                      <label className="form-label">Nume</label>
+                      <input
+                      type="text"
+                      className="form-input"
+                      placeholder="Numele tău"
+                      value={formData.name}
+                      onChange={(e) => setFormData((f) => ({ ...f, name: e.target.value }))}
+                      required />
+                    
+                    </div>
+                    <div>
+                      <label className="form-label">Email</label>
+                      <input
+                      type="email"
+                      className="form-input"
+                      placeholder="email@exemplu.ro"
+                      value={formData.email}
+                      onChange={(e) => setFormData((f) => ({ ...f, email: e.target.value }))}
+                      required />
+                    
+                    </div>
+                  </div>
+                  <div>
+                    <label className="form-label">Subiect</label>
+                    <input
+                    type="text"
+                    className="form-input"
+                    placeholder="Despre ce dorești să vorbești"
+                    value={formData.subject}
+                    onChange={(e) => setFormData((f) => ({ ...f, subject: e.target.value }))}
+                    required />
+                  
+                  </div>
+                  <div>
+                    <label className="form-label">Mesaj</label>
+                    <textarea
+                    className="form-input"
+                    placeholder="Detalii..."
+                    rows="6"
+                    value={formData.message}
+                    onChange={(e) => setFormData((f) => ({ ...f, message: e.target.value }))}
+                    style={{ resize: 'vertical' }}
+                    required>
+                  </textarea>
+                  </div>
+                  <button type="submit" className="btn-primary" style={{ alignSelf: 'flex-start' }}>
+                    Trimite mesajul →
+                  </button>
+                </form>
+              }
+            </RevealBlock>
+          </div>
+        </div>
+      </section>
+    </div>);
+
+}
+
+// ─── BLOG DATA ───────────────────────────────────────────────────────────────
+
+const ARTICLES = [
+{
+  id: 1,
+  slug: 'erasmus-mai-mult-decat-o-bursa',
+  title: 'Erasmus: Mai Mult Decât o Bursă',
+  subtitle: 'De ce mobilitatea academică remodelează mai mult decât un CV',
+  author: 'Leonte George',
+  role: 'Cercetare & Conținut',
+  date: '28 aprilie 2026',
+  readTime: '5 min citire',
+  category: 'Erasmus',
+  tags: ['Erasmus', 'Mobilitate', 'Cultură'],
+  excerpt: 'Există o diferență fundamentală între a pleca la Erasmus și a trăi Erasmus. Prima e o decizie administrativă. A doua e o transformare.',
+  content: `Există o diferență fundamentală între a pleca la Erasmus și a trăi Erasmus. Prima e o decizie administrativă. A doua e o transformare.
+
+Când vorbim despre programul Erasmus în context academic, discutăm de obicei despre credite ECTS, Learning Agreement-uri și echivalări. Acestea sunt importante — dar sunt scheletul, nu carnea experienței.
+
+**Ce nu apare în niciun formular de candidatură**
+
+Erasmus îți testează o abilitate pe care niciun curs de la facultate nu o predă explicit: capacitatea de a funcționa într-un sistem pe care nu l-ai construit tu. Un sistem cu alte reguli, alte așteptări, altă logică birocratică.
+
+Primul contact cu universitatea gazdă e adesea dezorientant. Cursurile au alt ritm. Profesorii au alte convenții. Colegii de grupă vin din zece culturi diferite și fiecare aduce cu el o altă definiție a "muncii în echipă".
+
+Tocmai în această fricțiune stă valoarea reală.
+
+**Adaptabilitate ca abilitate profesională**
+
+Angajatorii care recrutează absolvenți REI nu caută doar oameni care știu să citească un bilanț contabil. Caută oameni care funcționează bine în incertitudine. Care pot gestiona un proiect cu un partener din altă cultură. Care nu paralizează când regulile se schimbă.
+
+Erasmus e un mediu controlat în care înveți exact aceste lucruri — cu filet de siguranță, dar cu mize reale.
+
+**Concluzie**
+
+Data viitoare când cineva te întreabă de ce mergi la Erasmus, nu răspunde cu "pentru experiență". Răspunde cu: pentru că vreau să știu cum reacționez când sistemul nu e cel pe care l-am învățat. Asta e întrebarea care contează.`
+},
+{
+  id: 2,
+  slug: 'ai-si-economistul-de-maine',
+  title: 'AI și Economistul de Mâine',
+  subtitle: 'Când algoritmii scriu rapoarte, ce mai rămâne de făcut pentru noi?',
+  author: 'Oprișor-Domnar Ana-Maria',
+  role: 'Scenariu & Redacție',
+  date: '2 mai 2026',
+  readTime: '7 min citire',
+  category: 'AI și societate',
+  tags: ['AI', 'Piața muncii', 'Soft Skills'],
+  excerpt: 'ChatGPT poate genera un raport de analiză financiară în 30 de secunde. Asta nu înseamnă că economistul e pe cale de dispariție — înseamnă că trebuie să devii altceva.',
+  content: `ChatGPT poate genera un raport de analiză financiară în 30 de secunde. Asta nu înseamnă că economistul e pe cale de dispariție — înseamnă că trebuie să devii altceva.
+
+**Problema cu întrebarea greșită**
+
+Când discutăm despre AI și locurile de muncă, punem de obicei întrebarea greșită: "Va înlocui AI-ul jobul meu?" Întrebarea corectă e: "Ce anume din jobul meu nu poate fi automatizat — și cum devin mai bun la exact acele lucruri?"
+
+Pentru un economist, răspunsul e nuanțat.
+
+**Ce face AI-ul mai bine decât tine**
+
+Procesarea datelor la scară. Identificarea pattern-urilor în seturi mari de informații. Generarea de variante de text după un template. Calculul rapid al scenariilor financiare standard.
+
+Dacă jobul tău se reduce la aceste activități, da — e vulnerabil.
+
+**Ce nu poate face AI-ul (deocamdată)**
+
+Să înțeleagă contextul politic care face un număr economic irelevant în practică. Să negocieze cu un partener care are o altă cultură a deciziei. Să construiască încredere cu un client sceptic. Să pună întrebarea pe care nimeni nu a gândit-o încă.
+
+Acestea sunt abilități umane — și paradoxal, cu cât AI-ul devine mai capabil la sarcini tehnice, cu atât aceste abilități devin mai valoroase.
+
+**Implicații pentru studenții REI**
+
+Facultatea noastră pregătește economiști internaționali. Asta înseamnă că lucrăm cu cel mai complex tip de context: intersecția dintre economie, cultură, politică și relații umane. Exact acolo unde AI-ul are cele mai mari limitări.
+
+Asta nu e o scuză să ignori tehnologia. E un argument să o folosești ca instrument, nu ca înlocuitor al gândirii.`
+},
+{
+  id: 3,
+  slug: 'de-ce-conteaza-un-podcast-la-rei',
+  title: 'De Ce Contează un Podcast la REI',
+  subtitle: 'Comunicarea modernă nu e un moft — e o competență',
+  author: 'Melnic Arina',
+  role: 'Comunicare & PR',
+  date: '4 mai 2026',
+  readTime: '4 min citire',
+  category: 'Despre noi',
+  tags: ['Media', 'Comunicare', 'REI'],
+  excerpt: 'Când am propus ideea unui podcast al facultății, prima reacție a fost: "de ce?". Acum, câteva luni mai târziu, întrebarea corectă e: "de ce nu am făcut asta mai devreme?"',
+  content: `Când am propus ideea unui podcast al facultății, prima reacție a fost: "de ce?". Acum, câteva luni mai târziu, întrebarea corectă e: "de ce nu am făcut asta mai devreme?"
+
+**Problema de vizibilitate**
+
+Facultatea de Relații Economice Internaționale are profesori cu expertiză reală în domenii extrem de actuale — de la geopolitică economică la piețe financiare, de la negocieri internaționale la etică aplicată. Această expertiză există. Pur și simplu nu e vizibilă.
+
+O carte academică ajunge la câteva sute de cititori. Un articol de specialitate — la câteva zeci. Un episod de podcast bine produs — la câteva mii, potențial zeci de mii.
+
+**Formatul contează**
+
+Nu e vorba doar de numărul de ascultători. E vorba de tipul de comunicare. Un podcast e conversație, nu monolog. E profesor care explică, nu profesor care predă. E expert care povestește, nu expert care demonstrează.
+
+Această diferență de ton schimbă fundamental relația dintre vorbitor și ascultător.
+
+**Ce construim, de fapt**
+
+REI Insights nu e un proiect de marketing pentru facultate. E un experiment de comunicare publică. Testăm dacă vocea academică poate fi și accesibilă. Dacă un profesor poate fi și un interlocutor pentru un student de anul I sau pentru cineva care n-a studiat niciodată economia.
+
+Credem că poate. Asta vrem să demonstrăm.`
+}];
+
+
+// ─── BLOG PAGE ────────────────────────────────────────────────────────────────
+
+function BlogPage({ navigate }) {
+  return (
+    <div className="page page-transition" style={{ paddingTop: 68 }}>
+      <PageBanner title="Blog" subtitle="Articole & Analiză" />
+      <section className="r-section-tight" style={{ padding: '80px 40px 64px', background: 'var(--ink)', position: 'relative', overflow: 'hidden' }}>
+        <div style={{ position: 'absolute', top: 0, right: 0, width: '40%', height: '100%', background: 'linear-gradient(90deg, transparent, oklch(0.48 0.22 252 / 0.03))', pointerEvents: 'none' }}></div>
+        <div style={{ maxWidth: 1280, margin: '0 auto' }}>
+          <RevealBlock>
+            <div className="section-label">Articole & Analiză</div>
+            <h1 className="display-xl" style={{ marginBottom: 24 }}>
+              BLOG
+            </h1>
+            <p style={{ fontSize: 17, lineHeight: 1.8, color: 'var(--grey-light)', maxWidth: 560, marginBottom: 64, fontWeight: 300 }}>
+              Scriem despre ce discutăm. Articole, analize, opinii și perspective de la echipa REI Insights — pentru cei care vor să citească, nu doar să asculte.
+            </p>
+          </RevealBlock>
+
+          {/* Featured article */}
+          <RevealBlock delay={0.1}>
+            <div style={{ marginBottom: 64 }}>
+              <div style={{ fontFamily: 'var(--ff-mono)', fontSize: 10, letterSpacing: '0.18em', color: 'var(--blue-bright)', textTransform: 'uppercase', marginBottom: 16 }}>
+                ★ Articol recomandat
+              </div>
+              <div
+                className="r-split-2col"
+                style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', border: '1px solid var(--blue)', overflow: 'hidden', cursor: 'pointer', transition: 'border-color 0.2s' }}
+                onClick={() => navigate('article', ARTICLES[0])}
+                onMouseEnter={(e) => e.currentTarget.style.borderColor = 'var(--blue-bright)'}
+                onMouseLeave={(e) => e.currentTarget.style.borderColor = 'var(--blue)'}>
+
+                <div className="blog-feature-cover" style={{ background: 'var(--blue-deep)', padding: '64px 48px', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', minHeight: 320, position: 'relative', overflow: 'hidden' }}>
+                  <div style={{ position: 'absolute', inset: 0, backgroundImage: 'repeating-linear-gradient(45deg, oklch(0.4 0.15 252 / 0.05) 0px, oklch(0.4 0.15 252 / 0.05) 1px, transparent 1px, transparent 40px)', pointerEvents: 'none' }}></div>
+                  <div style={{ position: 'relative' }}>
+                    <Tag label={ARTICLES[0].category} variant="blue" />
+                  </div>
+                  <div style={{ position: 'relative' }}>
+                    <div className="blog-feature-title" style={{ fontFamily: 'var(--ff-display)', fontSize: 52, color: 'var(--white)', lineHeight: 1.0, marginBottom: 16 }}>{ARTICLES[0].title}</div>
+                    <div style={{ fontFamily: 'var(--ff-mono)', fontSize: 10, color: 'oklch(0.65 0.12 252)', letterSpacing: '0.12em', textTransform: 'uppercase' }}>{ARTICLES[0].readTime} · {ARTICLES[0].date}</div>
+                  </div>
+                </div>
+                <div className="blog-feature-body" style={{ padding: '48px', background: 'var(--ink-soft)', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
+                  <div>
+                    <div style={{ fontFamily: 'var(--ff-mono)', fontSize: 11, color: 'var(--blue-bright)', letterSpacing: '0.1em', marginBottom: 16, textTransform: 'uppercase' }}>De {ARTICLES[0].author}</div>
+                    <p style={{ fontSize: 16, lineHeight: 1.8, color: 'var(--grey-light)', marginBottom: 24 }}>{ARTICLES[0].excerpt}</p>
+                  </div>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    {ARTICLES[0].tags.map((t) => <Tag key={t} label={t} variant="blue" />)}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </RevealBlock>
+
+          {/* Article grid */}
+          <RevealBlock delay={0.15}>
+            <div className="section-label" style={{ marginBottom: 32 }}>Toate articolele</div>
+          </RevealBlock>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(340px, 1fr))', gap: 1, border: '1px solid oklch(0.22 0.015 252 / 0.4)' }}>
+            {ARTICLES.map((article, i) =>
+            <RevealBlock key={article.id} delay={i * 0.07}>
+                <div
+                style={{ padding: 32, borderRight: '1px solid oklch(0.22 0.015 252 / 0.4)', borderBottom: '1px solid oklch(0.22 0.015 252 / 0.4)', cursor: 'pointer', transition: 'background 0.2s', height: '100%', display: 'flex', flexDirection: 'column', gap: 16 }}
+                onClick={() => navigate('article', article)}
+                onMouseEnter={(e) => e.currentTarget.style.background = 'oklch(0.12 0.02 252)'}
+                onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}>
+                
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                    <Tag label={article.category} variant="blue" />
+                    <span style={{ fontFamily: 'var(--ff-mono)', fontSize: 9, color: 'var(--grey)', letterSpacing: '0.1em' }}>{article.readTime}</span>
+                  </div>
+                  <div style={{ fontFamily: 'var(--ff-display)', fontSize: 26, color: 'var(--white)', lineHeight: 1.1, flex: 1 }}>{article.title}</div>
+                  <div style={{ fontSize: 13, lineHeight: 1.7, color: 'var(--grey)' }}>{article.excerpt}</div>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderTop: '1px solid oklch(0.22 0.015 252 / 0.4)', paddingTop: 16 }}>
+                    <div>
+                      <div style={{ fontFamily: 'var(--ff-mono)', fontSize: 9, color: 'var(--blue-bright)', letterSpacing: '0.1em', textTransform: 'uppercase', marginBottom: 2 }}>{article.author}</div>
+                      <div style={{ fontFamily: 'var(--ff-mono)', fontSize: 9, color: 'var(--grey)', letterSpacing: '0.08em' }}>{article.date}</div>
+                    </div>
+                    <span style={{ color: 'var(--blue-bright)', fontSize: 18 }}>→</span>
+                  </div>
+                </div>
+              </RevealBlock>
+            )}
+            {/* Write for us CTA */}
+            <RevealBlock delay={0.3}>
+              <div style={{ padding: 32, borderRight: '1px solid oklch(0.22 0.015 252 / 0.4)', borderBottom: '1px solid oklch(0.22 0.015 252 / 0.4)', background: 'oklch(0.12 0.02 252)', display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'flex-start', gap: 16, minHeight: 240 }}>
+                <div style={{ fontFamily: 'var(--ff-mono)', fontSize: 9, color: 'var(--blue-bright)', letterSpacing: '0.18em', textTransform: 'uppercase' }}>Contribuie</div>
+                <div style={{ fontFamily: 'var(--ff-display)', fontSize: 28, color: 'var(--white)', lineHeight: 1.1 }}>Scrie pentru REI Insights</div>
+                <p style={{ fontSize: 13, color: 'var(--grey)', lineHeight: 1.6 }}>Faci parte din echipă sau din comunitatea REI? Avem loc pentru vocea ta.</p>
+                <button className="btn-outline" style={{ padding: '10px 20px', fontSize: 10 }} onClick={() => navigate('contact')}>
+                  Contactează-ne →
+                </button>
+              </div>
+            </RevealBlock>
+          </div>
+        </div>
+      </section>
+    </div>);
+
+}
+
+// ─── ARTICLE PAGE ─────────────────────────────────────────────────────────────
+
+function ArticlePage({ article, navigate }) {
+  const art = article || ARTICLES[0];
+
+  // Parse content into paragraphs, handling **bold** markdown
+  function renderContent(text) {
+    return text.split('\n\n').map((block, i) => {
+      if (block.startsWith('**') && block.endsWith('**')) {
+        return (
+          <h3 key={i} style={{ fontFamily: 'var(--ff-display)', fontSize: 28, color: 'var(--white)', margin: '32px 0 12px', lineHeight: 1.1 }}>
+            {block.replace(/\*\*/g, '')}
+          </h3>);
+
+      }
+      // Handle inline bold
+      const parts = block.split(/(\*\*[^*]+\*\*)/g);
+      return (
+        <p key={i} style={{ fontSize: 17, lineHeight: 1.85, color: 'var(--grey-light)', marginBottom: 24 }}>
+          {parts.map((part, j) =>
+          part.startsWith('**') && part.endsWith('**') ?
+          <strong key={j} style={{ color: 'var(--white)', fontWeight: 600 }}>{part.replace(/\*\*/g, '')}</strong> :
+          part
+          )}
+        </p>);
+
+    });
+  }
+
+  return (
+    <div className="page page-transition" style={{ paddingTop: 68 }}>
+      <PageBanner title="Blog" subtitle="Articol" />
+      {/* Hero */}
+      <section className="r-section-tight" style={{ background: 'var(--blue-deep)', padding: '64px 40px 80px', position: 'relative', overflow: 'hidden' }}>
+        <div style={{ position: 'absolute', inset: 0, backgroundImage: 'repeating-linear-gradient(45deg, oklch(0.4 0.15 252 / 0.04) 0px, oklch(0.4 0.15 252 / 0.04) 1px, transparent 1px, transparent 40px)', pointerEvents: 'none' }}></div>
+        <div style={{ maxWidth: 800, margin: '0 auto', position: 'relative' }}>
+          <button
+            onClick={() => navigate('blog')}
+            style={{ fontFamily: 'var(--ff-mono)', fontSize: 10, letterSpacing: '0.15em', color: 'oklch(0.65 0.12 252)', background: 'none', border: 'none', cursor: 'pointer', textTransform: 'uppercase', marginBottom: 40, display: 'flex', alignItems: 'center', gap: 8, padding: 0, transition: 'color 0.2s' }}
+            onMouseEnter={(e) => e.currentTarget.style.color = 'var(--white)'}
+            onMouseLeave={(e) => e.currentTarget.style.color = 'oklch(0.65 0.12 252)'}>
+            
+            ← Înapoi la blog
+          </button>
+          <RevealBlock>
+            <div style={{ display: 'flex', gap: 8, marginBottom: 24, flexWrap: 'wrap' }}>
+              <Tag label={art.category} variant="blue" />
+              <Tag label={art.readTime} variant="cream" />
+            </div>
+            <h1 className="display-lg" style={{ color: 'var(--white)', marginBottom: 16, lineHeight: 1.0 }}>{art.title}</h1>
+            <p style={{ fontSize: 18, lineHeight: 1.7, color: 'oklch(0.75 0.12 252)', marginBottom: 32, fontWeight: 300, fontStyle: 'italic' }}>{art.subtitle}</p>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 24, borderTop: '1px solid oklch(0.4 0.12 252 / 0.3)', paddingTop: 24 }}>
+              <div style={{ width: 44, height: 44, borderRadius: '50%', background: 'oklch(0.28 0.15 252)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: 'var(--ff-display)', fontSize: 20, color: 'var(--white)', flexShrink: 0 }}>
+                {art.author.charAt(0)}
+              </div>
+              <div>
+                <div style={{ fontFamily: 'var(--ff-body)', fontSize: 15, fontWeight: 600, color: 'var(--white)' }}>{art.author}</div>
+                <div style={{ fontFamily: 'var(--ff-mono)', fontSize: 9, color: 'oklch(0.65 0.12 252)', letterSpacing: '0.12em', textTransform: 'uppercase' }}>{art.role} · {art.date}</div>
+              </div>
+            </div>
+          </RevealBlock>
+        </div>
+      </section>
+
+      {/* Article body */}
+      <section className="r-section-tight" style={{ padding: '64px 40px 96px', background: 'var(--ink)' }}>
+        <div style={{ maxWidth: 800, margin: '0 auto' }}>
+          <RevealBlock>
+            {/* Lead / excerpt */}
+            <div className="quote-block" style={{ marginBottom: 48 }}>
+              <p>"{art.excerpt}"</p>
+            </div>
+            {/* Body content */}
+            <div>{renderContent(art.content)}</div>
+            {/* Tags footer */}
+            <div style={{ marginTop: 64, paddingTop: 32, borderTop: '1px solid oklch(0.22 0.015 252 / 0.4)', display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              {art.tags.map((t) => <Tag key={t} label={t} variant="blue" />)}
+            </div>
+          </RevealBlock>
+
+          {/* Other articles */}
+          <RevealBlock delay={0.2}>
+            <div style={{ marginTop: 80 }}>
+              <div className="section-label" style={{ marginBottom: 24 }}>Alte articole</div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 1, border: '1px solid oklch(0.22 0.015 252 / 0.4)' }}>
+                {ARTICLES.filter((a) => a.id !== art.id).map((a) =>
+                <div
+                  key={a.id}
+                  style={{ padding: '20px 24px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 24, cursor: 'pointer', transition: 'background 0.2s', borderBottom: '1px solid oklch(0.22 0.015 252 / 0.4)' }}
+                  onClick={() => {navigate('article', a);window.scrollTo(0, 0);}}
+                  onMouseEnter={(e) => e.currentTarget.style.background = 'oklch(0.12 0.02 252)'}
+                  onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}>
+                  
+                    <div>
+                      <div style={{ fontFamily: 'var(--ff-display)', fontSize: 20, color: 'var(--white)', marginBottom: 4 }}>{a.title}</div>
+                      <div style={{ fontFamily: 'var(--ff-mono)', fontSize: 9, color: 'var(--blue-bright)', letterSpacing: '0.1em', textTransform: 'uppercase' }}>{a.author} · {a.readTime}</div>
+                    </div>
+                    <span style={{ color: 'var(--blue-bright)', fontSize: 20, flexShrink: 0 }}>→</span>
+                  </div>
+                )}
+              </div>
+            </div>
+          </RevealBlock>
+        </div>
+      </section>
+    </div>);
+
+}
+
+// ─── APP (ROUTER) ──────────────────────────────────────────────────────────────
+
+function App() {
+  const [page, setPage] = useState('home');
+  const [episode, setEpisode] = useState(null);
+  const [article, setArticle] = useState(null);
+
+  const { TweaksPanel, TweakSection, TweakToggle, TweakColor, TweakRadio, useTweaks } = window;
+
+  const [tweaks, setTweak] = useTweaks(/*EDITMODE-BEGIN*/{
+    "accentColor": "oklch(0.58 0.24 252)",
+    "darkMode": true,
+    "fontStyle": "editorial"
+  }/*EDITMODE-END*/);
+
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [page]);
+
+  const navigate = (p, data = null) => {
+    setPage(p);
+    if (p === 'episode') setEpisode(data);
+    if (p === 'article') setArticle(data);
+    window.scrollTo(0, 0);
+  };
+
+  // Apply tweaks
+  useEffect(() => {
+    document.documentElement.style.setProperty('--blue-bright', tweaks.accentColor);
+    document.documentElement.style.setProperty('--blue', tweaks.accentColor.replace('0.58', '0.48').replace('0.24', '0.22'));
+  }, [tweaks.accentColor]);
+
+  return (
+    <>
+      <Nav currentPage={page} navigate={navigate} />
+      {page === 'home' && <HomePage navigate={navigate} />}
+      {page === 'about' && <AboutPage navigate={navigate} />}
+      {page === 'episodes' && <EpisodesPage navigate={navigate} />}
+      {page === 'episode' && <EpisodePage episode={episode} navigate={navigate} />}
+      {page === 'blog' && <BlogPage navigate={navigate} />}
+      {page === 'article' && <ArticlePage article={article} navigate={navigate} />}
+      {page === 'team' && <TeamPage />}
+      {page === 'contact' && <ContactPage />}
+      <Footer navigate={navigate} />
+
+      <TweaksPanel>
+        <TweakSection title="Acent & Culori">
+          <TweakColor
+            label="Culoare principală"
+            value={tweaks.accentColor}
+            onChange={(v) => setTweak('accentColor', v)} />
+          
+        </TweakSection>
+        <TweakSection title="Tipografie">
+          <TweakRadio
+            label="Stil font display"
+            value={tweaks.fontStyle}
+            options={[
+            { value: 'editorial', label: 'Editorial' },
+            { value: 'modern', label: 'Modern' }]
+            }
+            onChange={(v) => {
+              setTweak('fontStyle', v);
+              const ff = v === 'editorial' ? "'Bebas Neue', sans-serif" : "'DM Sans', sans-serif";
+              document.documentElement.style.setProperty('--ff-display', ff);
+            }} />
+          
+        </TweakSection>
+      </TweaksPanel>
+    </>);
+
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+</script>
+<div id="root"></div>
+</body>
+</html>
